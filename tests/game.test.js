@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Game, PRIZES, DEMO_EXCUSES, isDoudou, isSixSeven, isRude, clean, chance, judge, theme, replyLine, greetLine, shuffled } from '../src/game.js';
+import { readable } from '../server/voice.mjs';
 import { VOICE } from '../src/lines.js';
 import { parseChatResponse, parseVideoId, channelLiveUrl } from '../server/youtube.mjs';
 
@@ -101,4 +102,9 @@ test('toutes les formes de lien de live sont comprises', () => {
   for (const s of ['https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://youtu.be/abcdefghijk?si=x', 'youtube.com/live/abcdefghijk?feature=share', 'https://m.youtube.com/watch?app=desktop&v=abcdefghijk', 'https://studio.youtube.com/video/abcdefghijk/livestreaming', ' abcdefghijk ']) assert.equal(parseVideoId(s), 'abcdefghijk', s);
   assert.equal(channelLiveUrl('https://m.youtube.com/@MaChaine?si=x'), 'https://www.youtube.com/@MaChaine/live');
   assert.equal(channelLiveUrl('@MaChaine'), 'https://www.youtube.com/@MaChaine/live');
+});
+test('voix : seul le français est envoyé à la lecture', () => {
+  assert.equal(readable('ok طيب merci 🍃'), 'ok merci');
+  assert.equal(readable('привет お金'), '');
+  assert.equal(readable('slt stp 100€ !!!'), "salut s'il te plaît 100€ !");
 });

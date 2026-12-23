@@ -14,13 +14,14 @@ let child = null;
 let crashes = 0;
 let nextId = 0;
 
-export const hasVoice = () => fs.existsSync(path.join(dir, 'ok')) && crashes < 5;
+export const hasVoice = () => fs.existsSync(path.join(dir, 'ok2')) && crashes < 5;
 
 function speaker() {
   if (child) return child;
   child = fork(path.join(here, 'speaker.mjs'), [dir]);
   const mine = child;
   child.on('message', ({ id, audio }) => {
+    if (audio) crashes = 0; // seuls les plantages à la suite coupent la voix
     waiting.get(id)?.(audio && Buffer.from(audio, 'base64'));
     waiting.delete(id);
   });
@@ -43,7 +44,9 @@ export function readable(text) {
   return String(text)
     .replace(/https?:\/\/\S+/g, ' lien ')
     .replace(/\*+/g, ' bip ')
-    .replace(/\p{Extended_Pictographic}|[\u200d\ufe0f]/gu, ' ')
+    // Emojis et autres alphabets : la voix française plante dessus
+    .normalize('NFKC')
+    .replace(/[^\p{Script=Latin}0-9\s.,;:!?'’"()€$%+=/&-]/gu, ' ')
     .replace(/(\p{L})\1{2,}/gu, '$1$1')
     .replace(/([!?.])\1+/g, '$1')
     .replace(/\p{L}+/gu, (w) => (Object.hasOwn(SHORT, w.toLowerCase()) ? SHORT[w.toLowerCase()] : w))
@@ -55,7 +58,8 @@ export function readable(text) {
 /** Son WAV d'un message, ou null si la voix n'est pas disponible. */
 export function voiceOf(text, voice) {
   const said = readable(text);
-  if (!/\p{L}|\d/u.test(said) || !hasVoice()) return null;
+  // La voix est française : les autres alphabets sont lus par le téléphone
+  if (!/\p{Script=Latin}|\d/u.test(said) || !hasVoice()) return null;
   const key = `${voice}|${said}`;
   if (cache.has(key)) return cache.get(key);
   if (waiting.size >= MAX_WAITING) return null;

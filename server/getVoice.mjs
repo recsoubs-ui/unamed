@@ -9,13 +9,13 @@ import tar from 'tar-fs';
 
 const NAME = 'vits-piper-fr_FR-upmc-medium';
 const home = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'voix');
-const done = path.join(home, NAME, 'ok');
+const done = path.join(home, NAME, 'ok2');
 if (!fs.existsSync(done)) {
   try {
     const res = await fetch(`https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/${NAME}.tar.bz2`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    // espeak-ng-data contient toutes les langues : on ne garde que le français
-    const extra = (f) => /_dict$/.test(f) && !/fr_dict$/.test(f);
+    // espeak-ng-data contient toutes les langues : on ne garde que le français, et l'anglais dont il se sert pour certains mots
+    const extra = (f) => /_dict$/.test(f) && !/(fr|en)_dict$/.test(f);
     await pipeline(res.body, bz2(), tar.extract(home, { ignore: extra }));
     fs.writeFileSync(done, '');
     console.log('Voix française installée.');
