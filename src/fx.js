@@ -45,6 +45,15 @@ export function burst(kind, n, x = 0.5, y = 0.45) {
     spawn(kind, x, y, Math.cos(a) * v, Math.sin(a) * v - 0.45);
   }
 }
+const SOFT = { smoke: [['#e9ecef', '#adb5bd'], 2.6], fire: [['#ff922b', '#ffd43b'], 0.6], frost: [['#ffffff', '#a5d8ff'], 0.2] };
+/** Petit nuage à un endroit de l'écran (x, y en %) ; `down` le pousse vers le bas. */
+export function puff(kind, n, x, y, down = 0) {
+  for (let i = 0; i < n; i++) {
+    spawn(kind, x / 100 + (Math.random() - 0.5) * 0.08, y / 100 + (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.2 + down);
+    const p = parts[parts.length - 1];
+    if (p?.kind === kind) p.life = 0.5 + Math.random() * 0.5;
+  }
+}
 export function rain(kind, seconds) {
   rainKind = kind;
   rainLeft = seconds;
@@ -65,7 +74,7 @@ export function updateFx(dt) {
   const u = H / 100;
   parts = parts.filter((p) => {
     const heavy = p.kind === 'coin';
-    p.vy += (heavy ? 1.5 : 0.75) * dt;
+    p.vy += (heavy ? 1.5 : SOFT[p.kind] ? 0.05 : 0.75) * dt;
     const drag = heavy ? 0.3 : 1.6;
     p.vx -= p.vx * drag * dt;
     p.vy -= p.vy * drag * dt;
@@ -77,7 +86,15 @@ export function updateFx(dt) {
     c.setTransform(1, 0, 0, 1, p.x * cv.width, p.y * H);
     c.globalAlpha = Math.min(1, p.life * 2);
     const flip = Math.abs(Math.cos(p.r));
-    if (p.kind === 'confetti') {
+    if (SOFT[p.kind]) {
+      // Fumée, feu et givre : ronds qui grossissent puis s'effacent
+      const [color, grow] = SOFT[p.kind];
+      c.globalAlpha = Math.min(0.85, p.life * 1.6);
+      c.fillStyle = color[Math.floor(p.r * 9) & 1] || color[0];
+      c.beginPath();
+      c.arc(0, 0, u * p.s * (1 + (1 - p.life) * grow), 0, 7);
+      c.fill();
+    } else if (p.kind === 'confetti') {
       c.rotate(p.r * 0.4);
       c.scale(p.s, p.s * Math.max(0.2, flip));
       c.fillStyle = p.col;

@@ -1,12 +1,12 @@
 // Assemble tout : chat -> file d'attente -> riche -> verdict.
 import '@fontsource/montserrat/latin-900.css';
 import './styles.css';
-import { Game, PRIZES, DEMO_NAMES, DEMO_EXCUSES, THANKS, SULKS, isDoudou, greetLine, replyLine, shuffled } from './game.js';
+import { Game, PRIZES, DEMO_NAMES, DEMO_EXCUSES, THANKS, SULKS, danceOf, greetLine, replyLine, shuffled } from './game.js';
 import { VOICE } from './lines.js';
 import { World, SPOT } from './scene.js';
 import { Character, randomLook, drawFace } from './character.js';
-import { unlock, sfx, dance, say, speak, guestVoice } from './audio.js';
-import { initFx, resizeFx, updateFx, burst, rain, particles, calm } from './fx.js';
+import { unlock, resume, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, useNatural } from './audio.js';
+import { initFx, resizeFx, updateFx, burst, rain, puff, particles, calm } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -35,6 +35,7 @@ let nextEvent = eventGap();
 const nextSurprise = shuffled(['gold', 'money', 'party', 'thief']);
 const nextThanks = shuffled(THANKS);
 const nextSulk = shuffled(SULKS);
+const nextExit = shuffled(['shrink', 'ice', 'rocket', 'spin']);
 const nextName = shuffled(DEMO_NAMES);
 const nextExcuse = shuffled(DEMO_EXCUSES);
 const euros = (n) => `${n.toLocaleString('fr-FR').replace(/\s/g, ' ')} €`;
@@ -93,7 +94,7 @@ function placeBubble() {
   if (!speaker) return;
   const el = $('bubble');
   const { x, z } = speaker.root.position;
-  const [px, py] = world.project(x, speaker === world.host ? 3.35 : 2.45, z);
+  const [px, py] = world.project(x, speaker === world.host ? 3.35 : speaker.top, z);
   const w = (el.offsetWidth / $('stage').clientWidth) * 100;
   const left = Math.min(97 - w, Math.max(3, px - w / 2));
   el.style.left = `${left}cqw`;
@@ -110,6 +111,7 @@ function stamp(verdict) {
   el.textContent = { accept: 'ACCEPTÉ', refuse: 'DEHORS', remark: 'REMARQUE' }[verdict];
   void el.offsetWidth;
   el.hidden = false;
+  sfx.stamp();
 }
 
 // --- Personnages ---
@@ -127,16 +129,26 @@ function spawn(guest) {
 }
 function leave(p, points, speed) {
   p.tag.classList.remove('front');
-  p.c.walkTo(points, speed).then(() => {
-    world.scene.remove(p.c.root);
-    p.tag.remove();
-    people.delete(p);
-  });
+  p.c.walkTo(points, speed).then(() => remove(p));
+}
+function remove(p) {
+  world.scene.remove(p.c.root);
+  p.tag.remove();
+  people.delete(p);
+}
+/** Choisit la voix du visiteur et demande la lecture de son message à l'avance. */
+function getReady(guest) {
+  if (guest.voice) return;
+  guest.voice = guestVoice(guest.person.c.look.style === 'long' || Math.random() < 0.35);
+  // Message réduit à « 67 » ou « allô doudou » : c'est le son de la danse qui parle
+  const rest = guest.raw.replace(/[\d\s\p{P}]|six|seven|all?[oô]+h?|dou+dou+/giu, '');
+  guest.audio = danceOf(guest.raw) && !rest ? 'silence' : prepare(guest.text, guest.voice);
 }
 /** Fait avancer la file : chacun marche vers sa place. */
 function lineUp() {
   game.waiting.slice(0, VISIBLE).forEach((g, i) => {
     g.person ||= spawn(g);
+    getReady(g);
     if (g.person.slot === i) return;
     g.person.slot = i;
     g.person.c.yaw = Math.PI / 2 - 0.5;
@@ -243,15 +255,110 @@ async function hostSay(id) {
   await say(id);
   host.talking = false;
 }
-async function doDance() {
-  beat = 0;
-  await sleep(dance());
-  beat = null;
+/** Grand titre coloré, lettres en vague : « SIX SEVEN ! », « CONGELÉ ! »… */
+function shout(text, cls = '') {
+  const el = $('shout');
+  el.hidden = !text;
+  el.className = cls;
+  el.replaceChildren(...[...text].map((l, i) => {
+    const s = document.createElement('span');
+    s.textContent = l === ' ' ? '\u00a0' : l;
+    s.style.setProperty('--i', i);
+    return s;
+  }));
+  if (text) slam(el);
 }
+const DANCES = { doudou: ['ALLÔ DOUDOU !', 'pinky'], sixseven: ['SIX SEVEN !', 'lime'] };
+/** Même danse et même son que dans la vidéo : le visiteur, le riche et toute la file. */
+async function doDance(id) {
+  if (DANCES[id]) {
+    shout(...DANCES[id]);
+    bubble(null);
+    if (front) front.c.yaw = 0.35; // danse face à la caméra
+  }
+  world.shot = 'wide';
+  beat = 0;
+  await sleep(dance(id));
+  beat = null;
+  if (front) front.c.yaw = Math.PI / 2 + 0.1;
+  shout('');
+}
+
+// --- Départs des refusés : quatre sorts, chacun son tour ---
+/** Fait évoluer une valeur image par image pendant `s` secondes ; k va de 0 à 1. */
+function during(s, step) {
+  return new Promise((done) => {
+    let from = null;
+    const tick = () => {
+      from ??= time;
+      const k = Math.min(1, (time - from) / s);
+      step(k);
+      if (k < 1) requestAnimationFrame(tick);
+      else done();
+    };
+    tick();
+  });
+}
+const cloud = (c, kind, n, y = 0.2, down = 0) => {
+  const { x, z } = c.root.position;
+  puff(kind, n, ...world.project(x, y + c.alt, z), down);
+};
+const WAY_OUT = [[-2, 1.1], [-4.8, 1.1]]; // par la gauche, devant la file
+const EXITS = {
+  async shrink(p) {
+    shout('RÉTRÉCI !', 'violet');
+    sfx.shrink();
+    burst('confetti', 14, 0.4, 0.5);
+    // Rétrécit par à-coups, comme dans un dessin animé
+    await during(1.1, (k) => (p.c.size = 1 - 0.8 * k + Math.sin(k * 28) * 0.06 * (1 - k)));
+    await sleep(0.45);
+    leave(p, WAY_OUT, 1.9);
+  },
+  async ice(p) {
+    shout('CONGELÉ !', 'icy');
+    sfx.ice();
+    p.c.freeze();
+    cloud(p.c, 'frost', 30, 1.2);
+    await during(0.45, (k) => p.c.block.scale.set(1, k, 1));
+    p.c.block.scale.setScalar(1);
+    await sleep(0.8);
+    leave(p, WAY_OUT, 2.6); // le bloc glisse, sans marcher
+  },
+  async rocket(p) {
+    shout('DÉCOLLAGE !', 'hot');
+    sfx.rocket();
+    p.c.addRocket();
+    shake(0.5);
+    const { x } = p.c.root.position;
+    await during(0.7, () => {
+      p.c.root.position.x = x + (Math.random() - 0.5) * 0.06;
+      cloud(p.c, 'smoke', 2, 0.1);
+    });
+    p.c.root.position.x = x;
+    await during(1.5, (k) => {
+      p.c.alt = 9 * k * k;
+      cloud(p.c, 'fire', 2, 0, 0.35);
+      cloud(p.c, 'smoke', 1, -0.3, 0.2);
+    });
+    remove(p);
+  },
+  async spin(p) {
+    shout('TOUPIE !', 'lime');
+    sfx.spin();
+    p.c.spin = 1;
+    await during(0.8, (k) => {
+      p.c.spin = 1 + k * 3;
+      cloud(p.c, 'smoke', 1, 0.05);
+    });
+    leave(p, [[-0.4, 1.3], [-2.4, 0.9], [-5, 1.3]], 3.6);
+    await sleep(0.8);
+  },
+};
 async function serve(guest) {
   front = guest.person ||= spawn(guest);
   const { c, tag } = front;
-  sfx.tok();
+  getReady(guest);
+  sfx.steps();
   tag.classList.add('front');
   stamp(null);
   portrait(c.look);
@@ -270,14 +377,13 @@ async function serve(guest) {
   setText($('card-text'), `« ${guest.text} »`);
   c.pose = 'beg';
   c.talking = true;
-  await speak(guest.text, guestVoice());
+  if (guest.audio === 'silence') await sleep(0.5);
+  else await guestSpeak(guest.text, guest.voice, guest.audio);
   c.talking = false;
   c.pose = 'idle';
-  if (isDoudou(guest.raw)) {
-    await sleep(0.4);
-    await doDance();
-  }
-  await sleep(0.9);
+  const moves = danceOf(guest.raw);
+  if (moves) await doDance(moves);
+  await sleep(moves ? 0.3 : 0.9);
   bubble(null);
   world.shot = 'host';
   await sleep(0.5);
@@ -296,21 +402,27 @@ async function serve(guest) {
     await reveal(game.prize(mode), guest);
     host.pose = 'idle';
     c.pose = 'idle';
-    react(front, nextThanks());
+    const cry = reaction(guest.voice, true);
+    react(front, cry?.text || nextThanks());
+    if (cry) await Promise.race([cry.end, sleep(1.2)]);
     // Repart content par la droite, derrière le bureau
     leave(front, [[-0.9, -2.6], [2.2, -3], [5, -2.6]], 2.6);
   } else {
     sfx.buzz();
+    sfx.aww();
     c.mood = 'sad';
     await Promise.all([hostSay(replyLine(verdict, guest.raw, mode)), sleep(1.4)]);
     c.pose = 'sad';
-    react(front, nextSulk());
-    world.shot = 'guest';
-    // Repart triste par la gauche, devant la file
-    leave(front, [[-2, 1.1], [-4.6, 1.1]], 1.5);
     bubble(null);
-    await sleep(0.8);
     stamp(null);
+    const cry = reaction(guest.voice, false);
+    react(front, cry?.text || nextSulk());
+    world.shot = 'wide';
+    if (cry) await Promise.race([cry.end, sleep(1.1)]);
+    front.tag.querySelector('.react')?.remove();
+    await EXITS[nextExit()](front);
+    await sleep(0.5);
+    shout('');
   }
   bubble(null);
   front = null;
@@ -491,7 +603,7 @@ function frame(now) {
   for (const p of people) {
     p.c.update(dt, beat);
     const { x, z } = p.c.root.position;
-    const [l, t] = world.project(x, 2.45, z);
+    const [l, t] = world.project(x, p.c.top, z);
     p.tag.style.transform = `translate(${l}cqw, ${t}cqh) translate(-50%, -100%)`;
   }
   world.update(dt, time, beat);
@@ -564,11 +676,19 @@ async function start() {
   connect(source);
   demo($('demo').checked);
 }
+// iPhone : aucun site n'a le droit de cacher les barres du navigateur ; seule l'icône de l'écran d'accueil le permet
+const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+$('full').hidden = installed || !!document.fullscreenEnabled || !/iPhone|iPod/.test(navigator.userAgent);
 /** L'écran du téléphone ne doit pas s'éteindre pendant le live. */
 const stayAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
-document.addEventListener('visibilitychange', () => started && !document.hidden && stayAwake());
+document.addEventListener('visibilitychange', () => {
+  if (!started || document.hidden) return;
+  stayAwake();
+  resume();
+});
 $('setup').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (!installed && document.fullscreenEnabled && matchMedia('(pointer: coarse)').matches) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   start();
   stayAwake();
   // Avec un live, la fenêtre se ferme une fois le chat vraiment connecté
@@ -598,7 +718,7 @@ wake();
 try { $('source').value = localStorage.getItem('source') || ''; } catch { /* stockage bloqué */ }
 $('demo').checked = $('play').checked = !$('source').value;
 fetch('api/health').then((r) => (r.ok ? r.json().catch(() => null) : null)).then((j) => {
-  if (j?.ok) return;
+  if (j?.ok) return useNatural(j.voice);
   // Page affichée dans claude.ai : YouTube y est bloqué, seule la démo est possible
   $('source').closest('label').hidden = true;
   $('source').value = '';
@@ -611,4 +731,4 @@ portrait(null);
 tickEvents(0);
 requestAnimationFrame(frame);
 $('panel').showModal();
-window.game = { game, world, people, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, endMode: () => (modeLeft = 0) };
+window.game = { EXITS, game, world, people, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, endMode: () => (modeLeft = 0) };

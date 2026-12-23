@@ -40,3 +40,12 @@ export const VOICE = {
   sYes: "Tu as été sage, c'est pour toi !",
   sNo: 'Ho ho… pas cette année.',
 };
+
+// Réactions enregistrées des visiteurs : quatre comédiens, public/voice/<id>-1.mp3.
+export const CASTS = [
+  { woman: false, happy: [{ id: 'm1y1', text: 'YESSS ! Merci !' }, { id: 'm1y2', text: 'Trop fort !' }], sad: [{ id: 'm1n1', text: 'Oh non…' }, { id: 'm1n2', text: 'Pas cool. Radin !' }] },
+  { woman: false, happy: [{ id: 'm2y1', text: 'Je rêve ?!' }, { id: 'm2y2', text: 'À moi la belle vie !' }], sad: [{ id: 'm2n1', text: 'C’était une bonne excuse…' }, { id: 'm2n2', text: 'Quelle journée…' }] },
+  { woman: true, happy: [{ id: 'f1y1', text: 'Oh mon dieu !' }, { id: 'f1y2', text: 'Maman, regarde !' }], sad: [{ id: 'f1n1', text: 'Même pas 1 € ?' }, { id: 'f1n2', text: 'Pfff… tant pis.' }] },
+  { woman: true, happy: [{ id: 'f2y1', text: 'Meilleur jour de ma vie !' }, { id: 'f2y2', text: 'Vous êtes un ange !' }], sad: [{ id: 'f2n1', text: 'J’ai le cœur brisé…' }, { id: 'f2n2', text: 'Je retenterai !' }] },
+];
+export const WOMAN = 0; // numéro de la voix de femme dans le modèle du serveur

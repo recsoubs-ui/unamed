@@ -54,6 +54,13 @@ export function drawFace(c, mood, size = 128) {
   c.scale(k, k);
   for (const s of [-1, 1]) {
     const x = 64 + s * 24;
+    if (mood === 'joy') {
+      // Yeux fermés de plaisir, comme dans la vidéo
+      c.strokeStyle = '#1a1208'; c.lineWidth = 5; c.lineCap = 'round';
+      c.beginPath(); c.arc(x, 62, 10, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+      c.beginPath(); c.moveTo(x - 10, 38); c.lineTo(x + 10, 38); c.stroke();
+      continue;
+    }
     c.fillStyle = '#fff';
     c.beginPath(); c.ellipse(x, 58, 11, 12, 0, 0, 7); c.fill();
     c.fillStyle = '#1a1208';
@@ -67,7 +74,7 @@ export function drawFace(c, mood, size = 128) {
   else {
     if (mood === 'sad') c.arc(64, 106, 15, Math.PI * 1.2, Math.PI * 1.8);
     else if (mood === 'stern') { c.moveTo(50, 94); c.lineTo(78, 94); }
-    else c.arc(64, 82, mood === 'happy' ? 18 : 15, Math.PI * 0.2, Math.PI * 0.8);
+    else c.arc(64, 82, mood === 'happy' || mood === 'joy' ? 18 : 15, Math.PI * 0.2, Math.PI * 0.8);
     c.stroke();
   }
   c.restore();
@@ -156,12 +163,15 @@ function copOutfit(c) {
   box(c.head, 0.14, 0.12, 0.04, GOLD[0], 0, 0.65, 0.34, GOLD[1]);
 }
 
-export const DANCE_PERIOD = 0.72; // mesuré sur la vidéo : un balancier complet des bras
+export const DANCE_PERIOD = 0.8; // mesuré sur la vidéo : un balancier complet des bras
+const ICE = new THREE.MeshStandardMaterial({ color: 0x9bdcff, roughness: 0.15, emissive: 0x1c5f8a, emissiveIntensity: 0.35 });
+const GLASS = new THREE.MeshStandardMaterial({ color: 0x8fdcff, roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
 
 export class Character {
   constructor(look, { scale = 1, kind = 'guest' } = {}) {
     this.look = look;
     this.root = new THREE.Group();
+    this.scale = scale;
     this.root.scale.setScalar(scale);
     const rig = (this.rig = new THREE.Group());
     this.root.add(rig);
@@ -207,7 +217,37 @@ export class Character {
     this.path = [];
     this.speed = 2.4;
     this.yaw = 0; // orientation voulue à l'arrêt
+    this.size = 1; // rétréci : 0,2
+    this.alt = 0; // hauteur de la fusée
+    this.frozen = false;
+    this.spin = 0; // tours de toupie par seconde
     this.p = { armLx: 0, armRx: 0, armLz: 0.06, armRz: -0.06, legs: 0, hop: 0, lean: 0, twist: 0, headX: 0, headZ: 0 };
+  }
+  /** Devient un glaçon : corps bleu, pris dans un bloc de glace. */
+  freeze() {
+    this.frozen = true;
+    this.root.traverse((m) => {
+      if (m.isMesh && m !== this.face) m.material = ICE;
+    });
+    this.block = new THREE.Group();
+    this.root.add(this.block);
+    box(this.block, 1.35, 2.3, 1.0, GLASS, 0, 1.15, 0);
+    for (const [x, z, h] of [[-0.45, 0.2, 0.34], [0.1, -0.2, 0.44], [0.48, 0.15, 0.28]]) cone(this.block, 0.01, 0.17, h, GLASS, x, 2.3 + h / 2, z);
+    box(this.block, 1.7, 0.1, 1.3, ICE, 0, 0.05, 0);
+    this.block.traverse((m) => (m.castShadow = false));
+  }
+  /** Fusée : réacteurs dans le dos et flammes sous les pieds. */
+  addRocket() {
+    this.flames = [];
+    for (const s of [-1, 1]) {
+      cone(this.torso, 0.13, 0.13, 0.7, 0xe03131, s * 0.17, 0.42, -0.36);
+      cone(this.torso, 0.01, 0.13, 0.26, 0xf8f9fa, s * 0.17, 0.9, -0.36);
+      for (const [r, h, color] of [[0.17, 1.0, 0xff7a1a], [0.1, 0.65, 0xffe066]]) {
+        const f = cone(this.rig, r, 0.01, h, color, s * 0.17, 0.1 - h / 2, -0.1, { emissive: color, emissiveIntensity: 1 });
+        f.castShadow = false;
+        this.flames.push(f);
+      }
+    }
   }
   get walking() {
     return this.path.length > 0;
@@ -239,11 +279,18 @@ export class Character {
     const diff = Math.atan2(Math.sin(yaw - this.root.rotation.y), Math.cos(yaw - this.root.rotation.y));
     this.root.rotation.y += diff * Math.min(1, dt * 10);
   }
+  /** Hauteur du dessus de la tête, pour l'étiquette et la bulle. */
+  get top() {
+    return 2.45 * this.size + this.alt;
+  }
   /** beat = secondes depuis le début de la danse, ou null. */
   update(dt, beat = null) {
     this.t += dt;
     const t = this.t;
     this._move(dt);
+    this.root.scale.setScalar(this.scale * this.size);
+    if (this.frozen) return; // figé dans la glace
+    this.flames?.forEach((f, i) => (f.scale.y = 0.75 + Math.sin(t * 45 + i) * 0.25));
     const q = { armLx: 0, armRx: 0, armLz: 0.06, armRz: -0.06, legs: 0, hop: 0, lean: 0, twist: 0, headX: 0, headZ: 0 };
     q.headZ = Math.sin(t * 1.3) * 0.03;
     if (this.walking) {
@@ -266,10 +313,15 @@ export class Character {
       q.armRx *= 0.4;
     } else if (this.pose === 'give') q.armRx = -1.45;
     if (beat !== null) {
-      // Danse de la vidéo : bras en balancier, buste qui tourne, jambes en cadence
+      // Danse de la vidéo : bras levés de chaque côté de la tête, une main monte quand l'autre descend
       const s = Math.sin((beat / DANCE_PERIOD) * Math.PI * 2);
-      Object.assign(q, { armLx: 0, armRx: 0, armLz: 1.5 + s * 0.95, armRz: -1.5 + s * 0.95, legs: s * 0.45, hop: Math.abs(s) * 0.06, lean: -s * 0.1, twist: s * 0.6, headX: 0, headZ: s * 0.14 });
+      Object.assign(q, { armLx: -0.35, armRx: -0.35, armLz: 2.1 + s * 0.42, armRz: -2.1 + s * 0.42, legs: s * 0.18, hop: Math.abs(s) * 0.05, lean: s * 0.1, twist: s * 0.12, headX: 0, headZ: -s * 0.1 });
     }
+    if (this.spin) {
+      // Toupie : bras écartés, corps penché qui tourne
+      this.turn = (this.turn || 0) + dt * this.spin * Math.PI * 2;
+      Object.assign(q, { armLx: 0, armRx: 0, armLz: 1.55, armRz: -1.55, legs: 0, hop: 0, lean: Math.sin(t * 9) * 0.14 });
+    } else if (this.flames) Object.assign(q, { armLx: 0, armRx: 0, armLz: 0.35 + Math.sin(t * 30) * 0.1, armRz: -0.35 - Math.sin(t * 30) * 0.1, legs: Math.sin(t * 24) * 0.2, headX: -0.2 });
     const p = this.p;
     const k = Math.min(1, dt * (beat !== null ? 24 : 14));
     for (const n in q) p[n] += (q[n] - p[n]) * k;
@@ -277,10 +329,10 @@ export class Character {
     this.armR.rotation.set(p.armRx, 0, p.armRz);
     this.legL.rotation.x = p.legs;
     this.legR.rotation.x = -p.legs;
-    this.rig.position.y = p.hop;
-    this.rig.rotation.set(0, p.twist, p.lean);
+    this.rig.position.y = p.hop + this.alt;
+    this.rig.rotation.set(0, p.twist + (this.spin ? this.turn : 0), p.lean);
     this.head.rotation.set(p.headX, 0, p.headZ);
     this.torso.scale.y = 1 + Math.sin(t * 2.2) * 0.008;
-    this.face.material = faceMat(this.talking && Math.sin(t * 22) > 0 ? 'talk' : this.mood);
+    this.face.material = faceMat(this.talking && Math.sin(t * 22) > 0 ? 'talk' : beat !== null && !this.talking ? 'joy' : this.mood);
   }
 }

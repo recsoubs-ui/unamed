@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YouTubeLiveChat, parseVideoId } from './youtube.mjs';
 import { MockLiveChat } from './mockChat.mjs';
+import { voiceOf, hasVoice, warmUp } from './voice.mjs';
 
 const ChatSource = process.env.YT_MOCK ? MockLiveChat : YouTubeLiveChat;
 
@@ -40,6 +41,7 @@ function getChat(source) {
     });
     chats.set(key, c);
     chat.start();
+    warmUp();
   }
   c.asked = Date.now();
   return c;
@@ -68,8 +70,16 @@ function handleMessages(res, url) {
   json(res, 200, { status: c.status, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ name, text }) => ({ name, text })) });
 }
 
+/** Voix d'un message du chat (WAV). 204 : pas de voix, la page prend celle du téléphone. */
+async function handleVoice(res, url) {
+  const audio = await voiceOf(url.searchParams.get('text') || '', url.searchParams.get('voice') === '1' ? 1 : 0);
+  if (!audio) return res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
+  res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
+  res.end(audio);
+}
+
 // --- Fichiers statiques (prod) ---
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 function serveStatic(req, res, url) {
   const dist = path.join(root, 'dist');
   let file = path.normalize(path.join(dist, decodeURIComponent(url.pathname)));
@@ -92,7 +102,8 @@ if (!DEV && !fs.existsSync(path.join(root, 'dist', 'index.html'))) {
 function route(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/youtube/messages') return handleMessages(res, url);
-  if (url.pathname === '/api/health') return json(res, 200, { ok: true });
+  if (url.pathname === '/api/voice') return handleVoice(res, url);
+  if (url.pathname === '/api/health') return json(res, 200, { ok: true, voice: hasVoice() });
   if (vite) return vite.middlewares(req, res);
   return serveStatic(req, res, url);
 }

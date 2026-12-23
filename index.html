@@ -7,6 +7,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Demande argent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
     <title>Demande de l'argent !</title>
     <meta name="claude:search" content="Jeu 3D vertical pour live YouTube Short : un riche reçoit une file de visiteurs qui demandent de l'argent. Chaque message du chat devient un personnage qui donne son excuse, puis le riche accepte ou refuse. Style blocs colorés, décor de Noël, gains jusqu'au jackpot." />
@@ -25,6 +28,7 @@
       </ul>
       <div id="bubble" hidden><small></small><span></span></div>
       <strong id="stamp" hidden></strong>
+      <strong id="shout" hidden></strong>
       <p id="cta">ÉCRIS TON <em>EXCUSE</em> DANS LE CHAT !</p>
       <p id="santa" class="pill blue"></p>
       <section id="card">
@@ -61,6 +65,14 @@
         </label>
         <p id="status" role="status"></p>
         <button type="submit">Lancer</button>
+        <div id="full" hidden>
+          <b>Pour le plein écran, sans les barres :</b>
+          <ol>
+            <li>Appuie sur Partager <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V2M8 6l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg> en haut de l'écran.</li>
+            <li>Choisis « Sur l'écran d'accueil ».</li>
+            <li>Ouvre le jeu avec sa nouvelle icône.</li>
+          </ol>
+        </div>
         <details>
           <summary>Options</summary>
           <label class="check"><input id="demo" type="checkbox" checked /> Faux spectateurs (démo)</label>

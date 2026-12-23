@@ -1,4 +1,5 @@
 node_modules
 dist
+voix
 *.zip
 .DS_Store

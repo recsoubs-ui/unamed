@@ -1,9 +1,7 @@
-// Bruitages synthétisés (fréquences mesurées sur la vidéo), extrait musical, voix enregistrée du riche,
-// voix du navigateur pour les visiteurs.
-import { VOICE } from './lines.js';
+// Vrais bruitages et répliques enregistrées ; versions synthétisées en secours.
+import { VOICE, CASTS, WOMAN } from './lines.js';
 
 let ctx = null;
-let clip = null;
 let speed = 1;
 let voices = [];
 
@@ -14,42 +12,67 @@ window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
 /** À appeler dans un clic : les navigateurs mobiles bloquent le son sinon. */
 export async function unlock(rate = 1) {
   speed = rate;
+  // iPhone : le son du jeu sort même quand le bouton silencieux est activé
+  try { navigator.audioSession.type = 'playback'; } catch { /* autre navigateur */ }
   ctx ||= new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
   try {
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '));
   } catch { /* pas de synthèse vocale : le jeu reste lisible */ }
-  // Sans enregistrements (page de démo), inutile de demander les 78 fichiers
-  const ids = Object.keys(VOICE);
-  loadTake(ids[0], 1).then((ok) => ok && ids.forEach((id, i) => [1, 2].forEach((take) => (i || take > 1) && loadTake(id, take))));
-  try {
-    const res = await fetch('audio/allo-doudou.mp3');
-    if (res.ok) clip = await ctx.decodeAudioData(await res.arrayBuffer());
-  } catch { /* fichier absent : dance() joue le rythme de secours */ }
+  // Sans enregistrements (page d'essai), inutile de demander tous les fichiers
+  if (!(await loadTo(takes, 'g1', 'voice/g1-1.mp3'))) return;
+  for (const id of REAL) loadTo(sounds, id, `sfx/${id}.mp3`);
+  for (const id of Object.keys(VOICE)) for (const take of [1, 2]) if (id + take !== 'g11') loadTo(takes, id, `voice/${id}-${take}.mp3`);
+  for (const cast of CASTS) for (const r of [...cast.happy, ...cast.sad]) loadTo(takes, r.id, `voice/${r.id}-1.mp3`);
 }
+/** Après un appel ou un passage dans une autre application, l'iPhone laisse le son en pause. */
+export const resume = () => ctx?.state !== 'running' && ctx?.resume();
 
-const takes = {}; // id -> AudioBuffer[]
-async function loadTake(id, take) {
+const REAL = ['doudou', 'sixseven', 'dance', 'shrink', 'ice', 'rocket', 'spin', 'cash', 'cheer', 'crowd', 'aww', 'buzz', 'ding', 'steps', 'stamp', 'siren', 'fanfare', 'boom', 'whoosh'];
+const takes = {}; // id -> AudioBuffer[] : répliques enregistrées
+const sounds = {}; // id -> AudioBuffer[] : bruitages enregistrés
+async function loadTo(store, id, url) {
   try {
-    const res = await fetch(`voice/${id}-${take}.mp3`);
+    const res = await fetch(url);
     if (!res.ok) return false;
-    (takes[id] ||= []).push(await ctx.decodeAudioData(await res.arrayBuffer()));
+    // Décodé d'abord : la liste ne doit jamais être visible vide
+    const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+    (store[id] ||= []).push(buf);
     return true;
-  } catch { /* extrait absent : say() passe à la voix du navigateur */ }
+  } catch {
+    return false; // extrait absent : son synthétisé ou voix du téléphone
+  }
 }
+/** Joue un extrait ; renvoie sa durée en secondes. */
+function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0 } = {}) {
+  const src = ctx.createBufferSource();
+  const g = ctx.createGain();
+  const t = ctx.currentTime + at;
+  const dur = max ? Math.min(max, buf.duration / rate) : buf.duration / rate;
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  g.gain.value = vol;
+  if (max) {
+    g.gain.setValueAtTime(vol, t + dur - 0.4);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  }
+  src.connect(g).connect(ctx.destination);
+  src.start(t);
+  if (max) src.stop(t + dur);
+  return dur;
+}
+/** Bruitage enregistré ; false s'il n'est pas chargé (on le synthétise alors). */
+function real(id, options) {
+  if (!ctx || !sounds[id]) return false;
+  playBuffer(sounds[id][0], options);
+  return true;
+}
+const wait = (s) => new Promise((resolve) => setTimeout(resolve, (s * 1000) / speed));
+const takeOf = (id) => takes[id]?.[Math.floor(Math.random() * takes[id].length)];
 /** Réplique enregistrée du riche, une des deux prises au hasard. */
 export function say(id) {
-  const buf = takes[id]?.[Math.floor(Math.random() * takes[id].length)];
-  if (!buf) return speak(VOICE[id], { pitch: 0.8 });
-  return new Promise((resolve) => {
-    const src = ctx.createBufferSource();
-    const g = ctx.createGain();
-    g.gain.value = 1.25;
-    src.buffer = buf;
-    src.connect(g).connect(ctx.destination);
-    src.start();
-    setTimeout(resolve, (buf.duration * 1000) / speed);
-  });
+  const buf = takeOf(id);
+  return buf ? wait(playBuffer(buf, { vol: 1.15 })) : speak(VOICE[id], { pitch: 0.8 });
 }
 
 function tone(type, from, to, dur, vol, at = 0) {
@@ -83,7 +106,7 @@ function noise(freq, dur, vol, at = 0) {
   src.start(t);
 }
 
-export const sfx = {
+const synth = {
   pop: () => tone('sine', 700, 1400, 0.12, 0.12),
   tok: () => noise(800, 0.06, 0.6),
   buzz: () => tone('square', 160, 120, 0.65, 0.14),
@@ -128,18 +151,34 @@ export const sfx = {
   },
 };
 
-/** Joue la musique « allô doudou » ; renvoie la durée de la danse en secondes. */
-export function dance() {
-  if (ctx && clip) {
-    const src = ctx.createBufferSource();
-    src.buffer = clip;
-    const g = ctx.createGain();
-    g.gain.value = 0.9;
-    src.connect(g).connect(ctx.destination);
-    const dur = Math.min(clip.duration, 15);
-    src.start(0, 0, dur);
-    return dur;
-  }
+/** Vrai bruitage s'il est chargé, sinon version synthétisée. */
+export const sfx = {
+  ...synth,
+  stamp: () => real('stamp', { vol: 1.2 }) || synth.tok(),
+  steps: () => real('steps', { vol: 0.55 }),
+  buzz: () => real('buzz', { vol: 0.5 }) || synth.buzz(),
+  aww: () => real('aww', { vol: 0.7, at: 0.5 }),
+  ding: () => real('ding', { vol: 0.9 }) || synth.ding(),
+  boom: () => real('boom') || synth.boom(),
+  whoosh: () => real('whoosh') || synth.whoosh(),
+  siren: () => real('siren', { vol: 0.6 }) || synth.siren(),
+  cash: () => real('cash', { vol: 0.9 }) || synth.cash(),
+  // Plus le gain est gros, plus le public s'emballe
+  fanfare: (tier) => {
+    if (!sounds.fanfare) return synth.fanfare(tier);
+    if (tier >= 2) real('fanfare', { vol: 0.6 });
+    if (tier >= 5) real('crowd', { vol: 0.75, at: 0.15 });
+    else real('cheer', { vol: 0.35 + tier * 0.1, at: 0.1 });
+  },
+  shrink: () => real('shrink') || tone('sine', 1400, 180, 0.9, 0.25),
+  ice: () => real('ice', { vol: 1.1 }) || [2093, 2637, 3136, 3951].forEach((f, i) => tone('triangle', f, f, 0.5, 0.12, i * 0.09)),
+  rocket: () => real('rocket') || noise(300, 2.4, 1.2),
+  spin: () => real('spin') || tone('sawtooth', 300, 900, 1.5, 0.08),
+};
+
+/** Joue le son d'une danse (« doudou », « sixseven » ou « dance ») ; renvoie sa durée en secondes. */
+export function dance(id = 'dance') {
+  if (ctx && sounds[id]) return playBuffer(sounds[id][0], { max: 7 });
   const notes = [392, 392, 440, 392, 523, 494, 392, 440];
   notes.forEach((f, i) => {
     tone('triangle', f, f, 0.22, 0.18, i * 0.24);
@@ -148,12 +187,40 @@ export function dance() {
   return 1.95;
 }
 
-/** Voix au hasard pour chaque visiteur. */
-export const guestVoice = () => ({ voice: voices[Math.floor(Math.random() * voices.length)], pitch: 1 + Math.random() * 0.6, rate: 1.05 + Math.random() * 0.15 });
+// --- Voix des spectateurs ---
+/** Timbre au hasard pour chaque visiteur : une troupe (femme ou homme) et une hauteur de voix. */
+export function guestVoice(woman) {
+  const cast = CASTS.filter((c) => c.woman === woman);
+  return { cast: cast[Math.floor(Math.random() * cast.length)], rate: 0.93 + Math.random() * 0.2, pitch: 1 + Math.random() * 0.6 };
+}
+let natural = false;
+export const useNatural = (on) => (natural = on);
+/** Prépare à l'avance la lecture d'un message, pour qu'elle démarre sans attente. */
+export async function prepare(text, { cast }) {
+  if (!ctx || !natural) return null;
+  try {
+    const res = await fetch(`api/voice?${new URLSearchParams({ text, voice: cast.woman ? WOMAN : 1 - WOMAN })}`);
+    return res.status === 200 ? await ctx.decodeAudioData(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+/** Le visiteur lit son message : voix naturelle, ou voix du téléphone si elle n'arrive pas à temps. */
+export async function guestSpeak(text, voice, prepared) {
+  const buf = await Promise.race([prepared, wait(6)]);
+  return buf ? wait(playBuffer(buf, { rate: voice.rate, vol: 0.95 })) : speak(text, { pitch: voice.pitch, rate: 1.1 });
+}
+/** Cri de joie ou de déception enregistré ; renvoie ce qui est dit, ou null sans enregistrement. */
+export function reaction({ cast }, happy) {
+  const list = cast[happy ? 'happy' : 'sad'];
+  const r = list[Math.floor(Math.random() * list.length)];
+  const buf = takeOf(r.id);
+  return buf ? { text: r.text, end: wait(playBuffer(buf)) } : null;
+}
 
 let current = null; // garde une référence : Chrome perd sinon l'événement onend
 /** Lit un texte ; la promesse se résout toujours, même sans voix ou si le navigateur reste muet. */
-export function speak(text, { voice, pitch = 1, rate = 1 } = {}) {
+export function speak(text, { pitch = 1, rate = 1 } = {}) {
   const spoken = text.replace(/\*+/g, 'bip').replace(/\p{Extended_Pictographic}/gu, '').trim();
   const estimate = 500 + spoken.length * 65;
   return new Promise((resolve) => {
@@ -161,7 +228,7 @@ export function speak(text, { voice, pitch = 1, rate = 1 } = {}) {
     if (!synth || !spoken) return setTimeout(resolve, estimate / speed);
     const u = (current = new SpeechSynthesisUtterance(spoken));
     u.lang = 'fr-FR';
-    if (voice) u.voice = voice;
+    if (voices.length) u.voice = voices.find((v) => /premium|enhanced|améliorée/i.test(v.name)) || voices.find((v) => v.default) || voices[0];
     u.pitch = pitch;
     u.rate = rate;
     const started = Date.now();

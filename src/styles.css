@@ -8,6 +8,8 @@ html, body { height: 100%; background: #000; overflow: hidden; font-family: Mont
 #stage > * { position: absolute; }
 #view { inset: 0; width: 100%; height: 100%; }
 #labels { inset: 0; }
+/* Téléphone tenu droit : le jeu remplit tout, sans bandes noires */
+@media (orientation: portrait) and (max-width: 600px) { #stage { width: 100vw; height: 100dvh; } }
 .pill { left: 50%; transform: translateX(-50%); white-space: nowrap; border: .45cqw solid #fff; border-radius: 99px; color: #fff; font-size: 2.75cqw; padding: .6cqw 3cqw; box-shadow: 0 .6cqw 0 #0004; }
 .blue { background: var(--navy); }
 .red { background: #d11a2a; }
@@ -61,6 +63,11 @@ dd { color: #16130f; font-size: 3.1cqw; line-height: 1.25; overflow: hidden; dis
 #santa { top: 69.2cqh; left: 44cqw; font-size: 3cqw; font-variant-numeric: tabular-nums; z-index: 1; }
 #stamp { left: 6cqw; top: 40cqh; rotate: -10deg; border: 1.3cqw solid; border-radius: 2.4cqw; padding: .4cqw 3cqw; font-size: 10.5cqw; background: #fffffff0; z-index: 4; animation: stamp .28s ease-in; }
 #stamp.accept { color: #27a844; } #stamp.refuse { color: #d11a3a; } #stamp.remark { color: #1d2125; }
+/* Grand titre des danses et des départs, comme dans la vidéo */
+#shout { left: 0; right: 0; top: 20.5cqh; z-index: 5; text-align: center; white-space: nowrap; rotate: -5deg; font-size: 12.4cqw; line-height: 1.1; color: var(--c, #9be22d); -webkit-text-stroke: 2.6cqw #1f1a4a; paint-order: stroke fill; filter: drop-shadow(0 1.1cqw 0 #0d0b26); }
+#shout span { display: inline-block; animation: wave .8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.13s); }
+.lime { --c: #9be22d; } .pinky { --c: #ff4fa8; font-size: 10.6cqw !important; } .violet { --c: #c77dff; } .icy { --c: #8fe3ff; } .hot { --c: #ff8a1f; font-size: 11.6cqw !important; }
+@keyframes wave { from { translate: 0 -1.1cqw; rotate: -3deg; } to { translate: 0 1.1cqw; rotate: 3deg; } }
 @keyframes stamp { from { scale: 2.6; opacity: .1; } }
 
 #gear { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 11; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #0008; color: #fff; font-size: 22px; cursor: pointer; transition: opacity .4s; }
@@ -82,6 +89,9 @@ dd { color: #16130f; font-size: 3.1cqw; line-height: 1.25; overflow: hidden; dis
 #panel details .check { margin-top: 10px; }
 
 
+#full { font: 600 14px/1.45 Arial, sans-serif; background: #ffffff1a; border-radius: 10px; padding: 10px 12px; }
+#full ol { padding-left: 20px; margin-top: 4px; }
+#full svg { width: 18px; height: 18px; vertical-align: -3px; }
 #gear.bad { background: #d11a2a; opacity: 1 !important; }
 #status.bad { color: #ffb3b3; } #status.ok { color: #9df5b0; }
 #status { font: 600 14px/1.35 Arial, sans-serif; }

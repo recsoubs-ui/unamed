@@ -49,12 +49,14 @@ try {
   await until(() => window.game.game.number === 2);
 
   await until(() => window.game.beat !== null);
-  check('« alo doudou » : danse lancée', true);
+  check('« alo doudou » : danse et grand titre', (await page.$eval('#shout', (e) => e.textContent)) === 'ALLÔ\u00a0DOUDOU\u00a0!');
   for (let i = 0; i < 3; i++) await shot(`3-danse${i}`);
   await until(() => window.game.beat === null);
   await until(() => document.getElementById('stamp').className === 'refuse');
   await shot('4-refuse');
   check('refusé : le visiteur est triste', await page.evaluate(() => window.game.front.c.mood === 'sad'));
+  await until(() => /RÉTRÉCI|CONGELÉ|DÉCOLLAGE|TOUPIE/.test(document.getElementById('shout').textContent));
+  check('refusé : départ avec un effet', true, await page.$eval('#shout', (e) => e.textContent));
 
   await until(() => document.getElementById('bubble').textContent.includes('***'));
   await until(() => document.getElementById('stamp').className === 'remark');

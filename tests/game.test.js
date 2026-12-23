@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, PRIZES, DEMO_EXCUSES, isDoudou, isRude, clean, chance, judge, theme, replyLine, greetLine, shuffled } from '../src/game.js';
+import { Game, PRIZES, DEMO_EXCUSES, isDoudou, isSixSeven, isRude, clean, chance, judge, theme, replyLine, greetLine, shuffled } from '../src/game.js';
 import { VOICE } from '../src/lines.js';
 import { parseChatResponse, parseVideoId, channelLiveUrl } from '../server/youtube.mjs';
 
+test('« 67 » reconnu, mais pas dans un autre nombre', () => {
+  for (const s of ['67', '6 7', '6-7 !!', 'six seven', 'SIX SEVENNN', 'SixSeven', 'mdr 67 67']) assert.ok(isSixSeven(s), s);
+  for (const s of ['670 euros', '1967', '06 67 12 34 56', 'six cents', 'bonjour']) assert.ok(!isSixSeven(s), s);
+});
 test('« allo doudou » reconnu sous toutes ses formes', () => {
   for (const s of ['alo doudou', 'ALLÔ DOUDOU !!', 'il y avait la music de allo doudou ducoup gt entrain de danser', 'allo, doudou']) assert.ok(isDoudou(s), s);
   for (const s of ['bonjour', 'mon doudou', 'allo']) assert.ok(!isDoudou(s), s);

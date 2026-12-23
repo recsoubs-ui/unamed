@@ -53,6 +53,8 @@ export const DEMO_EXCUSES = [
   'Ma guitare a perdu ses cordes',
   "J'ai commandé 200 pizzas par erreur",
   'allo doudou',
+  '67',
+  'six seven !!!',
   'ya allo doudou qui passe, je danse !',
   'donne tout ton argent',
   'yo whatssup',
@@ -71,6 +73,11 @@ const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0
 // « allo doudou », « alo doudou », « ALLÔ, DOUDOU !! »…
 export const isDoudou = (s) => /\ball?o+h?[\s,.!-]*dou+dou/.test(norm(s));
 
+// « 67 », « 6 7 », « six seven », « SIXSEVENNN »… mais pas « 670 » ni un numéro de téléphone
+export const isSixSeven = (s) => /(?<!\d[\s.-]?)(6[\s.,/-]*7[\s.,!-]*)+(?![\s.-]?\d)|\bsix[\s.,!-]*seven/.test(norm(s));
+/** Danse demandée par le message : son et titre à jouer, ou null. */
+export const danceOf = (s) => (isDoudou(s) ? 'doudou' : isSixSeven(s) ? 'sixseven' : null);
+
 const RUDE = /\b(connards?|connasses?|putes?|putain|encules?|salopes?|batards?|fdp|ntm|tg|ta gueule|nique\w*|pd|merdes?)\b/;
 const POLITE = /\b(s'?il (vous|te) plait|svp|stp|bonjour|bonsoir|merci|pardon|excusez|monsieur|je voudrais|j'aimerais|aidez)/;
 const THEMES = [
@@ -82,7 +89,7 @@ const THEMES = [
   ['Sante', /\b(malade|medicaments?|dentiste|dents?|docteur|medecin|hopital|mal (au|aux|a la))\b/],
 ];
 export function theme(text) {
-  if (isDoudou(text)) return 'Danse';
+  if (danceOf(text)) return 'Danse';
   const t = norm(text);
   return THEMES.find(([, re]) => re.test(t))?.[0] || (POLITE.test(t) ? 'Poli' : null);
 }
