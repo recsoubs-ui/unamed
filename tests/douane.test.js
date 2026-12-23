@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Border, JOBS, DEMO_REASONS, chance, giftLevel, isSmuggling, judge, replyLine, theme } from '../src/douane/game.js';
-import { VOICE, CASTS, clips } from '../src/douane/lines.js';
+import { Border, DEMO_REASONS, chance, giftLevel, isSmuggling, judge, replyLine, theme } from '../src/douane/game.js';
+import { VOICE, CASTS } from '../src/douane/lines.js';
+import { echo, reply, THEMED } from '../src/douane/replies.js';
 
 test('la contrebande et les insultes mènent en prison', () => {
   assert.equal(judge('je transporte de la contrebande', null, () => 0), 'jail');
@@ -28,12 +29,12 @@ test('thèmes : chaque réponse a sa réplique enregistrée', () => {
   }
 });
 test('toutes les répliques ont leurs fichiers son', () => {
-  for (const id of Object.keys(VOICE)) for (const f of clips(id)) assert.ok(fs.existsSync(`public/${f}`), f);
+  for (const id of Object.keys(VOICE)) for (const n of [1, 2]) assert.ok(fs.existsSync(`public/voice/${id}-${n}.mp3`), id);
   for (const c of CASTS) {
     assert.ok(c.happy.length && c.sad.length);
     for (const r of [...c.happy, ...c.sad]) assert.ok(fs.existsSync(`public/voice/${r.id}-1.mp3`), r.id);
   }
-  JOBS.forEach((_, i) => assert.ok(VOICE[`dj${i}`]));
+  assert.ok(fs.existsSync('public/audio/musique-douane.mp3'));
   for (const s of ['carin', 'carout', 'barrier', 'cage', 'wave', 'crush', 'chase']) assert.ok(fs.existsSync(`public/sfx/${s}.mp3`), s);
 });
 test('Super Chat : montant lu dans plusieurs monnaies', () => {
@@ -50,9 +51,27 @@ test('Super Chat : passe devant, dans l’ordre des paiements, et entre d’offi
   assert.equal(g.decide(g.next(), null, () => 0.99), 'accept');
   assert.equal(g.add('E', '   '), null);
 });
-test('métiers : on obtient souvent celui dont on parle', () => {
-  const g = new Border();
-  assert.equal(JOBS[g.job('je veux ouvrir une boulangerie', () => 0.1)][0], 'BOULANGER');
-  assert.equal(JOBS[g.job('coucou', () => 0)][0], 'FACTEUR');
-  assert.equal(JOBS[g.job('coucou', () => 0.9999)][0], 'MAIRE');
+test('le douanier reprend la raison du conducteur', () => {
+  const cases = [
+    ['pour faire la fête !!!', 'Faire la fête ? '],
+    ["j'ai mach", "J'ai mach ? "],
+    ['Bonjour, je viens voir ma grand-mère', 'Voir votre grand-mère ? '],
+    ["Bonjour monsieur, je veux aller à la plage s'il vous plaît", 'Aller à la plage ? '],
+    ['67', '67 ? '],
+    ['coucou', ''],
+    ['😂😂', ''],
+    ['merci', ''],
+    ['youpi', 'Youpi ? '],
+    ['je veux ouvrir une très grande boulangerie avec mes trois cousins', 'Ouvrir une très grande boulangerie avec… ? '],
+  ];
+  for (const [text, out] of cases) assert.equal(echo(text), out, text);
+  assert.ok(!/connard/i.test(reply('refuse', 'laisse passer connard')));
+});
+test('chaque thème a une réponse écrite, qui tient dans la boîte', () => {
+  for (const t of ['Noël', 'maman', 'mon chat', 'pizza', 'travail', 'dentiste', 'vacances', 'fête', 'foot', 'amour', '67', 'bonjour', 'zut']) for (const v of ['accept', 'refuse', 'jail']) for (let i = 0; i < 6; i++) {
+    const r = reply(v, t);
+    assert.ok(r.length > 10 && r.length < 100, r);
+    assert.match(r, { accept: /Entrez|Passez|entrez|Filez|levée/, refuse: /Refusé !$/, jail: /prison !$/ }[v]);
+  }
+  assert.equal(THEMED.length, 12);
 });

@@ -24,7 +24,6 @@
         <li class="k"><b id="n-jail">0</b>EN PRISON</li>
         <li class="o"><b id="n-wait">0</b>EN ATTENTE</li>
       </ul>
-      <strong id="stamp" hidden></strong>
       <strong id="shout" hidden></strong>
       <p id="cta">ÉCRIS TA <em>RAISON</em> DANS LE CHAT !</p>
       <p id="santa" class="pill blue"></p>
@@ -35,7 +34,6 @@
           <canvas id="portrait" width="160" height="160"></canvas>
           <dl>
             <div><dt>NOM</dt><dd id="card-name">En attente…</dd></div>
-            <div><dt>MÉTIER</dt><dd id="card-job">…</dd></div>
             <div><dt>RAISON DE LA VISITE</dt><dd id="card-text">Écris dans le chat pour passer !</dd></div>
           </dl>
           <strong id="ink" hidden></strong>
@@ -79,6 +77,9 @@
         </div>
         <details>
           <summary>Options</summary>
+          <label>Volume de la musique
+            <input id="volume" type="range" min="0" max="100" value="50" />
+          </label>
           <label class="check"><input id="demo" type="checkbox" checked /> Faux spectateurs (démo)</label>
           <label class="check"><input id="play" type="checkbox" checked /> Barre pour écrire moi-même</label>
           <label class="check"><input id="showzones" type="checkbox" /> Montrer les zones cachées par YouTube</label>

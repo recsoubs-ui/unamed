@@ -79,7 +79,8 @@ dd { color: #16130f; font-size: 3.1cqw; line-height: 1.25; overflow: hidden; dis
 #panel h2 { font-size: 24px; text-wrap: balance; }
 #panel label { display: grid; gap: 6px; font-size: 15px; }
 #panel .check { grid-template-columns: 22px 1fr; align-items: center; gap: 10px; }
-#panel input:not([type=checkbox]) { font: 600 16px Arial, sans-serif; width: 100%; padding: 11px 12px; border: 2px solid #fff; border-radius: 10px; }
+#panel input[type=range] { width: 100%; accent-color: #fdd02f; min-height: 32px; }
+#panel input:not([type=checkbox], [type=range]) { font: 600 16px Arial, sans-serif; width: 100%; padding: 11px 12px; border: 2px solid #fff; border-radius: 10px; }
 #panel input[type=checkbox] { width: 22px; height: 22px; accent-color: #27a844; }
 #panel button { font: inherit; font-size: 18px; padding: 12px; border: 0; border-radius: 12px; background: #fdd02f; color: var(--ink); cursor: pointer; }
 #panel :focus-visible, #gear:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }

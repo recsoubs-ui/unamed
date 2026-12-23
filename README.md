@@ -14,6 +14,6 @@ Plein écran sur iPhone : Partager, puis « Sur l'écran d'accueil », et ouvrir
 
 ## Passe la douane !
 
-Deuxième jeu, à l'adresse `/douane/` du même site : chaque message devient une voiture qui doit convaincre le douanier. Raison valable : tampon, métier et barrière levée. Sinon : rétréci, congelé, fusée, toupie ou tampon géant. Contrebande et insultes : prison. Un Super Chat passe devant ; dès 5 € il déclenche un tsunami, dès 10 € le pseudo s'affiche sur la cabine.
+Deuxième jeu, à l'adresse `/douane/` du même site : chaque message devient une voiture qui doit convaincre le douanier. Raison valable : tampon vert, confettis et barrière levée. Sinon : rétréci, congelé, fusée, toupie ou tampon géant. Contrebande et insultes : prison. Un Super Chat passe devant ; dès 5 € il déclenche un tsunami, dès 10 € le pseudo s'affiche sur la cabine.
 
 Voix des messages : modèle Piper `fr_FR-upmc-medium` (CC BY-SA 4.0), lu par sherpa-onnx et téléchargé pendant la construction.

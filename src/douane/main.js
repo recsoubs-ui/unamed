@@ -3,17 +3,18 @@ import '@fontsource/montserrat/latin-900.css';
 import '../styles.css';
 import './douane.css';
 import { DEMO_NAMES, danceOf, justDance, shuffled } from '../game.js';
-import { Border, JOBS, DEMO_REASONS, THANKS, SULKS, greetLine, replyLine } from './game.js';
-import { VOICE, CASTS, clips } from './lines.js';
+import { Border, DEMO_REASONS, THANKS, SULKS, greetLine, replyLine } from './game.js';
+import { reply } from './replies.js';
+import { VOICE, CASTS } from './lines.js';
 import { World, LANE } from './scene.js';
 import { Car, LENGTH, curve, giantStamp } from './car.js';
 import { drawPortrait } from '../character.js';
-import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction } from '../audio.js';
+import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, music, musicVolume, musicState } from '../audio.js';
 import { initFx, updateFx, burst, rain, puff, particles, calm } from '../fx.js';
 import { $, SPEED, sleep, clock, setText, bump, flash, slam, shout, DANCES, banner, hideBanner, during, fitStage } from '../stage.js';
 import { setupLive } from '../live.js';
 
-configure({ voice: VOICE, casts: CASTS, clips, root: '../', sounds: ['carin', 'carout', 'barrier', 'cage', 'wave', 'crush', 'chase'] });
+configure({ voice: VOICE, casts: CASTS, root: '../', sounds: ['carin', 'carout', 'barrier', 'cage', 'wave', 'crush', 'chase'] });
 const SANTA_WAIT = 10 * 60;
 const MODES = {
   santa: { time: 5 * 60, title: '🎅 LE PÈRE NOËL !', label: '🎅 LE PÈRE NOËL REPART DANS', color: 'red', voice: 'sHello' },
@@ -60,7 +61,7 @@ function refresh() {
 function talk(text, who = '', name = '') {
   const el = $('talk');
   el.hidden = true;
-  $('cta').hidden = !!text;
+  $('santa').hidden = !!text;
   if (!text) return;
   el.className = who;
   setText(el.querySelector('small'), name);
@@ -71,23 +72,20 @@ function talk(text, who = '', name = '') {
 }
 const STAMPS = { accept: 'ACCEPTÉ', refuse: 'REFUSÉ', jail: 'PRISON' };
 function stamp(verdict) {
-  for (const id of ['stamp', 'ink']) {
-    const el = $(id);
-    el.hidden = true;
-    if (!verdict) continue;
-    el.className = verdict;
-    el.textContent = STAMPS[verdict];
-    void el.offsetWidth;
-    el.hidden = false;
-  }
-  if (verdict) sfx.stamp();
+  const el = $('ink');
+  el.hidden = true;
+  if (!verdict) return;
+  el.className = verdict;
+  el.textContent = STAMPS[verdict];
+  void el.offsetWidth;
+  el.hidden = false;
+  sfx.stamp();
 }
 function card(guest) {
   drawPortrait($('portrait'), guest?.car.car.driver.look);
   setText($('card-n'), guest ? `N° ${String(guest.number).padStart(4, '0')}` : '');
   setText($('card-name'), guest?.name || 'En attente…');
-  setText($('card-text'), guest ? '…' : 'Écris dans le chat pour passer !');
-  setText($('card-job'), '…');
+  setText($('card-text'), guest ? `« ${guest.text} »` : 'Écris dans le chat pour passer !');
 }
 function shake(v) {
   if (!calm) world.shake = v;
@@ -161,47 +159,13 @@ function onMessage({ name, text, paid }) {
   refresh();
 }
 
-// --- Métier du nouvel habitant ---
+// --- Grands titres ---
 function showWin(title, text, cls) {
   $('win').className = cls;
   $('win').style.setProperty('--size', `${Math.min(15, 112 / Math.max(6, text.length))}cqw`);
   setText($('win').querySelector('small'), title);
   setText($('win').querySelector('b'), text);
   $('win').hidden = false;
-}
-const TITLES = ['BIENVENUE !', 'BIENVENUE !', 'BIEN JOUÉ !', 'LA CLASSE !', 'ÉNORME !', 'LÉGENDAIRE !', '👑 JACKPOT 👑'];
-/** Roulette des métiers qui ralentit, puis le métier s'écrase à l'écran. */
-async function reveal(id, guest) {
-  const [job, emoji, , tier] = JOBS[id];
-  const steps = 12 + tier * 2;
-  for (let i = 0; i < steps; i++) {
-    const [name, icon] = JOBS[(i * 3 + id + 1) % JOBS.length];
-    showWin('TON MÉTIER ?', `${icon} ${name}`, '');
-    sfx.tick(i / steps);
-    await sleep(0.04 + 0.16 * (i / steps) ** 2.5);
-  }
-  await sleep(0.2);
-  showWin(TITLES[tier], `${emoji} ${job}`, `landed t${tier}`);
-  slam($('win').querySelector('b'));
-  setText($('card-job'), `${emoji} ${job}`);
-  sfx.boom();
-  sfx.fanfare(tier);
-  world.shot = 'wide';
-  guest.car.car.driver.pose = 'cheer';
-  burst('confetti', 22 + tier * 20);
-  if (tier >= 3) {
-    flash(0.35 + tier * 0.08);
-    world.zoom = 1;
-    for (const p of cars) if (p !== front) p.car.driver.pose = 'cheer';
-  }
-  shake(0.25 + tier * 0.12);
-  if (tier >= 5) rain('confetti', tier === 6 ? 6 : 2.5);
-  if (tier === 6) beat = 0; // nouveau maire : tout le monde danse
-  await say(`dj${id}`);
-  await sleep(0.6 + tier * 0.3);
-  if (tier === 6) beat = null;
-  for (const p of cars) p.car.driver.pose = 'drive';
-  $('win').hidden = true;
 }
 function react(p, text) {
   p.tag.querySelector('.react')?.remove();
@@ -212,10 +176,11 @@ function react(p, text) {
 }
 
 // --- Déroulé d'un contrôle ---
-async function officerSay(id) {
+/** Le douanier parle ; `text` remplace dans sa boîte ce que dit sa voix. */
+async function officerSay(id, text = VOICE[id]) {
   const o = world.officer;
   world.shot = 'officer';
-  talk(VOICE[id], 'officer', o === world.santa ? 'PÈRE NOËL' : 'DOUANIER');
+  talk(text, 'officer', o === world.santa ? 'PÈRE NOËL' : 'DOUANIER');
   o.talking = true;
   await say(id);
   o.talking = false;
@@ -348,40 +313,42 @@ async function serve(guest) {
     announce('👮 NOUVEAU CHEF !', 'gold');
     burst('confetti', 90);
   } else if (guest.level === 1) announce('🎟️ COUPE-FILE !', 'pink');
-  await Promise.all([arrive, officerSay(perk && guest.level !== 2 ? perk : greetLine(mode))]);
+  await arrive;
+  tag.classList.add('stopped'); // son pseudo est maintenant dans la boîte de dialogue
+  await officerSay(perk && guest.level !== 2 ? perk : greetLine(mode));
   hideBanner();
 
   world.shot = 'driver';
   talk(guest.text, 'driver', guest.name);
-  setText($('card-text'), `« ${guest.text} »`);
   driver.talking = true;
   if (guest.audio === 'silence') await sleep(0.5);
   else await guestSpeak(guest.text, guest.voice, guest.audio);
   driver.talking = false;
   const moves = danceOf(guest.raw);
   if (moves) await doDance(moves);
-  await sleep(moves ? 0.3 : 0.8);
+  await sleep(0.2);
   talk(null);
   world.shot = 'officer';
-  await sleep(0.4);
+  await sleep(0.7);
 
   const verdict = game.decide(guest, mode);
   world.officer.pose = 'give'; // le bras s'abat avec le tampon
   stamp(verdict);
-  refresh();
   setTimeout(() => (world.officer.pose = 'idle'), 700 / SPEED);
   if (verdict === 'accept') await accepted(guest);
   else {
+    refresh();
     sfx.buzz();
     driver.mood = 'sad';
     if (verdict === 'refuse') sfx.aww();
-    await Promise.all([officerSay(replyLine(verdict, guest.raw, mode)), sleep(1.3)]);
+    const text = reply(verdict, guest.raw);
+    await Promise.all([officerSay(replyLine(verdict, guest.raw, mode), text), sleep(1.6)]);
     world.shot = 'wide';
     if (verdict === 'jail') {
       talk(null);
       stamp(null);
       await jail(front);
-    } else await refused(guest);
+    } else await refused(guest, text);
     await sleep(0.4);
     shout('');
   }
@@ -391,36 +358,40 @@ async function serve(guest) {
   world.shot = 'wide';
   if (verdict === 'accept' && guest.level >= 2) await tsunami();
 }
+/** Accepté : la barrière se lève aussitôt, confettis, et la voiture entre en ville. */
 async function accepted(guest) {
   const p = front;
+  const { driver } = p.car;
   sfx.ding();
-  p.car.driver.mood = 'happy';
-  await officerSay(replyLine('accept', guest.raw, mode));
-  talk(null);
-  $('stamp').hidden = true;
-  await reveal(game.job(guest.raw), guest);
+  await sleep(0.3);
   gate(true);
-  await sleep(0.45);
+  driver.mood = 'happy';
+  driver.pose = 'cheer';
+  sfx.fanfare(1);
+  burst('confetti', 60, 0.5, 0.3);
+  rain('confetti', 2);
+  const line = officerSay(replyLine('accept', guest.raw, mode), reply('accept', guest.raw));
+  world.shot = 'wide';
+  await Promise.all([line, sleep(2.4)]);
   const cry = reaction(guest.voice, true);
   react(p, cry?.text || nextThanks());
-  sfx.play('carout', { vol: 0.65 });
+  sfx.play('carout', { vol: 0.6 });
   leave(p, [[0, 14]], { speed: 10, accel: 7 });
-  await sleep(1.25);
+  await sleep(1);
+  refresh();
+  await sleep(0.4);
 }
-async function refused(guest) {
+async function refused(guest, text) {
   const p = front;
-  const cry = reaction(guest.voice, false);
-  react(p, cry?.text || nextSulk());
-  if (cry) await Promise.race([cry.end, sleep(1.1)]);
-  p.tag.querySelector('.react')?.remove();
   const id = nextExit();
-  // Le douanier annonce le sort pendant qu'il se produit
-  const line = officerSay(`dx${id[0].toUpperCase()}${id.slice(1)}`);
+  // Sa voix annonce le sort pendant qu'il se produit ; sa réponse reste affichée
+  const line = officerSay(`dx${id[0].toUpperCase()}${id.slice(1)}`, text);
   world.shot = 'wide';
-  $('stamp').hidden = true;
   const [out] = await Promise.all([EXITS[id](p), line]);
   talk(null);
   if (!out) return remove(p);
+  const cry = reaction(guest.voice, false);
+  react(p, cry?.text || nextSulk());
   leave(p, U_TURN, { accel: 6, ...out });
   await sleep(1.5);
 }
@@ -555,6 +526,7 @@ async function maybeEvent() {
   }
 }
 async function run() {
+  music('audio/musique-douane.mp3', [4, 4 + 163.70966]); // passage qui se répète à l'identique
   traffic();
   for (;;) {
     await maybeEvent().catch(console.error);
@@ -579,7 +551,7 @@ async function run() {
 async function traffic() {
   for (;;) {
     await sleep(9 + Math.random() * 8);
-    const busy = world.alarm || sweeping || [...cars].some((p) => p.car.root.position.x < -0.5) || world.officer.pose === 'give' || $('stamp').hidden === false || $('shout').hidden === false;
+    const busy = world.alarm || sweeping || [...cars].some((p) => p.car.root.position.x < -0.5) || world.officer.pose === 'give' || $('ink').hidden === false || $('shout').hidden === false;
     if (busy || document.hidden) continue;
     const p = spawn({}, '', 13);
     p.car.root.position.x = LANE;
@@ -628,9 +600,17 @@ function frame(now) {
 const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: nextReason() }), api: '../' });
 const showGifts = () => ($('gifts').hidden = !$('showgifts').checked);
 $('showgifts').addEventListener('change', showGifts);
+// Volume de la musique, gardé d'un live à l'autre
+try { $('volume').value = localStorage.getItem('musique') ?? 50; } catch { /* stockage bloqué */ }
+const setVolume = () => musicVolume($('volume').value / 100);
+$('volume').addEventListener('input', () => {
+  setVolume();
+  try { localStorage.setItem('musique', $('volume').value); } catch { /* stockage bloqué */ }
+});
+setVolume();
 
 refresh();
 card(null);
 tickEvents(0);
 requestAnimationFrame(frame);
-window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };
+window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, musicState, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };

@@ -28,8 +28,8 @@ try {
   await until(() => window.game);
   check('écran de réglages ouvert', await page.$eval('#panel', (e) => e.open));
   await shot('0-panel');
-  // Hasard fixé : une bonne raison polie passe, le reste est refusé ; le métier tiré est maire
-  await page.evaluate(() => { const g = window.game.game; const d = g.decide.bind(g); g.decide = (a, m) => d(a, m, () => 0.6); g.job = () => 9; });
+  // Hasard fixé : une bonne raison polie passe, le reste est refusé
+  await page.evaluate(() => { const g = window.game.game; const d = g.decide.bind(g); g.decide = (a, m) => d(a, m, () => 0.6); });
   await page.type('#source', '@moi');
   check('démo décochée quand un live est indiqué', !(await page.$eval('#demo', (e) => e.checked)));
   await page.click('#setup button');
@@ -37,23 +37,21 @@ try {
   await until(() => document.getElementById('talk').classList.contains('driver') && document.getElementById('talk').textContent.includes('cadeau'));
   check('message du chat YouTube dit par le conducteur', true, await text('#talk'));
   check('la voiture est arrêtée devant la barrière fermée', await page.evaluate(() => Math.abs(window.game.front.car.root.position.z) < 0.05 && !window.game.world.open));
-  await until(() => document.getElementById('stamp').className === 'accept' && document.getElementById('talk').classList.contains('officer'));
-  check('le douanier répond', /Noël|rien vu|règle|barrière/.test(await text('#talk')), await text('#talk'));
-  await until(() => document.getElementById('win').classList.contains('t6'));
-  check('métier affiché à l’écran et sur la carte', /MAIRE/.test(await text('#card-job')), await text('#win'));
-  await until(() => window.game.world.open);
+  check('la musique tourne, plus bas pendant les voix', await page.evaluate(() => { const m = window.game.musicState(); return m.playing && m.level < m.full; }));
+  await until(() => document.getElementById('ink').className === 'accept' && document.getElementById('talk').classList.contains('officer'));
+  check('accepté : la réponse reprend la raison', /cadeau/.test(await text('#talk')), await text('#talk'));
+  check('la barrière se lève aussitôt, confettis, bras en l’air', await page.evaluate(() => window.game.world.open && window.game.particles() > 20 && window.game.front.car.driver.pose === 'cheer'));
+  check('plus aucun métier', !/MÉTIER/i.test(await text('#stage')));
   await until(() => [...window.game.cars].some((p) => p.car.root.position.z > 4));
   await shot('1-passe');
-  check('la barrière s’ouvre et la voiture passe', true);
+  check('la voiture passe', true);
 
   await until(() => window.game.beat !== null && document.getElementById('shout').textContent);
   check('« alo doudou » : danse et grand titre', (await text('#shout')) === 'ALLÔ\u00a0DOUDOU\u00a0!');
-  await until(() => document.getElementById('stamp').className === 'refuse');
+  await until(() => document.getElementById('ink').className === 'refuse');
   check('refusé : le conducteur est triste', await page.evaluate(() => window.game.front.car.driver.mood === 'sad'));
   await until(() => /RÉTRÉCI|CONGELÉ|DÉCOLLAGE|TOUPIE|TAMPONNÉ/.test(document.getElementById('shout').textContent));
-  const [title, line] = [await text('#shout'), await text('#talk')];
-  const pair = { RÉTRÉCI: /Rétréci/, CONGELÉ: /Congelé/, DÉCOLLAGE: /airs/, TOUPIE: /tourne/, TAMPONNÉ: /tampon/ };
-  check('le douanier annonce le bon sort', pair[title.split('\u00a0')[0]].test(line), `${title} / ${line}`);
+  check('refusé : sa réponse reste affichée pendant l’effet', /Refusé !$/.test(await text('#talk')), `${await text('#shout')} / ${await text('#talk')}`);
 
   await until(() => /PRISON/.test(document.getElementById('shout').textContent));
   await shot('2-prison');

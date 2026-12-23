@@ -84,8 +84,49 @@ function real(id, options) {
 }
 const wait = (s) => new Promise((resolve) => setTimeout(resolve, (s * 1000) / speed));
 const takeOf = (id) => takes[id]?.[Math.floor(Math.random() * takes[id].length)];
+// --- Musique de fond ---
+let tune = null; // réglage de volume de la musique, une fois chargée
+let tuneVol = 0;
+const hush = []; // voix et danses en cours : la musique baisse le temps qu'elles passent
+const level = () => tuneVol * Math.min(1, ...hush.map((h) => h.level));
+const settle = () => tune?.gain.setTargetAtTime(level(), ctx.currentTime, 0.12);
+/** Joue un morceau sans fin ; loop = [début, fin] du passage qui se répète, en secondes. */
+export async function music(url, loop) {
+  try {
+    const res = await fetch(root + url);
+    if (!res.ok) return;
+    const src = ctx.createBufferSource();
+    src.buffer = await ctx.decodeAudioData(await res.arrayBuffer());
+    Object.assign(src, { loop: true, loopStart: loop[0], loopEnd: loop[1] });
+    tune = ctx.createGain();
+    tune.gain.value = 0;
+    src.connect(tune).connect(ctx.destination);
+    src.start();
+    settle();
+  } catch { /* pas de musique : le jeu continue */ }
+}
+/** Volume de la musique, de 0 à 1. */
+export function musicVolume(v) {
+  tuneVol = v * 0.6; // à fond, elle reste sous les voix
+  settle();
+}
+/** Baisse la musique tant que la promesse n'est pas finie. */
+function under(promise, level = 0.35) {
+  const h = { level };
+  hush.push(h);
+  settle();
+  const back = () => {
+    hush.splice(hush.indexOf(h), 1);
+    settle();
+  };
+  promise.then(back, back);
+  return promise;
+}
+export const musicState = () => ({ playing: !!tune, level: level(), full: tuneVol });
+
 /** Réplique enregistrée du riche, une des deux prises au hasard. */
-export function say(id) {
+export const say = (id) => under(sayNow(id));
+function sayNow(id) {
   const buf = takeOf(id);
   return buf ? wait(playBuffer(buf, { vol: 1.15 })) : speak(VOICE[id], { pitch: 0.8 });
 }
@@ -194,7 +235,11 @@ export const sfx = {
 
 /** Joue le son d'une danse (« doudou », « sixseven » ou « dance ») ; renvoie sa durée en secondes. */
 export function dance(id = 'dance') {
-  if (ctx && sounds[id]) return playBuffer(sounds[id][0], { max: 7 });
+  if (ctx && sounds[id]) {
+    const dur = playBuffer(sounds[id][0], { max: 7 });
+    under(wait(dur), 0); // la danse a sa propre musique
+    return dur;
+  }
   const notes = [392, 392, 440, 392, 523, 494, 392, 440];
   notes.forEach((f, i) => {
     tone('triangle', f, f, 0.22, 0.18, i * 0.24);
@@ -222,7 +267,8 @@ export async function prepare(text, { cast }) {
   }
 }
 /** Le visiteur lit son message : voix naturelle, ou voix du téléphone si elle n'arrive pas à temps. */
-export async function guestSpeak(text, voice, prepared) {
+export const guestSpeak = (...args) => under(guestSpeakNow(...args));
+async function guestSpeakNow(text, voice, prepared) {
   const buf = await Promise.race([prepared, wait(6)]);
   return buf ? wait(playBuffer(buf, { rate: voice.rate, vol: 0.95 })) : speak(text, { pitch: voice.pitch, rate: 1.1 });
 }

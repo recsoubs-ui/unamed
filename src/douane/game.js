@@ -1,19 +1,5 @@
-// Logique de la douane, sans 3D ni son : jugement des raisons, métiers, prison, Super Chats.
+// Logique de la douane, sans 3D ni son : jugement des raisons, prison, Super Chats.
 import { Game, POLITE, THEMES, danceOf, isRude, norm, shuffled } from '../game.js';
-
-// [métier, emoji, poids au tirage, importance de 0 (petit) à 6 (énorme), mots qui l'appellent]. L'index donne la réplique (dj0…).
-export const JOBS = [
-  ['FACTEUR', '📮', 20, 0, /\b(lettres?|colis|courrier|facteur)\b/],
-  ['JARDINIER', '🌻', 20, 0, /\b(fleurs?|jardins?|jardinier|arbres?|plantes?)\b/],
-  ['BOULANGER', '🥖', 18, 1, /\b(pain|croissants?|boulang\w*|gateaux?|patiss\w*)\b/],
-  ['PROFESSEUR', '📚', 14, 1, /\b(ecole|professeur|prof|etudes?|classe)\b/],
-  ['POMPIER', '🚒', 12, 2, /\b(feu|pompiers?|incendie)\b/],
-  ['MÉDECIN', '🩺', 10, 2, /\b(medecin|docteur|hopital|malade|infirmi\w*)\b/],
-  ['FOOTBALLEUR', '⚽', 8, 3, /\b(foot\w*|match|ballon|psg|om)\b/],
-  ['PILOTE', '✈️', 5, 4, /\b(avions?|pilote|voler dans)\b/],
-  ['ASTRONAUTE', '🚀', 3, 5, /\b(espace|lune|fusee|astronaute|mars)\b/],
-  ['MAIRE', '👑', 1, 6, /\b(maire|president|chef)\b/],
-];
 
 export const DEMO_REASONS = [
   'Bonjour, je viens voir ma grand-mère',
@@ -58,14 +44,17 @@ export const SULKS = ['Oh non…', 'Pas cool.', 'Snif…', 'Je reviendrai…', '
 // --- Jugement ---
 const SMUGGLING = /\b(contrebande|drogues?|cocaine|armes?|pistolets?|bombes?|faux (papiers|billets|passeport)|argent vole|voleu?r|braquage|cambriol\w*)\b/;
 const LOCAL = [
+  ['Fete', /\b(fetes?|anniversaire|soiree|mariage|danser|musique|concert|chanter|boum)\b/],
+  ['Sport', /\b(foot\w*|match|sport|ballon|velo|course a pied|basket|piscine|psg|om)\b/],
+  ['Amour', /\b(amour\w*|copine|copain|femme|mari|fiance\w*|rendez-vous amoureux|crush|bisous?)\b/],
   ['Vacances', /\b(vacances|plage|mer|camping|ski|montagne|voyage|hotel|touriste|visiter)\b/],
-  ['Travail', /\b(metier|embauche|boulot|livre|livraison|camion|reparer|match|devenir)\b/],
+  ['Travail', /\b(metier|embauche|boulot|livre|livraison|camion|reparer|devenir)\b/],
   ['Manger', /\b(croissants?|gateaux?|pain|bonbons?)\b/],
 ];
 export function theme(text) {
   if (danceOf(text)) return 'Danse';
   const t = norm(text);
-  return [...THEMES, ...LOCAL].find(([, re]) => re.test(t))?.[0] || (POLITE.test(t) ? 'Poli' : null);
+  return [...LOCAL, ...THEMES].find(([, re]) => re.test(t))?.[0] || (POLITE.test(t) ? 'Poli' : null);
 }
 export const isSmuggling = (s) => SMUGGLING.test(norm(s));
 
@@ -99,18 +88,20 @@ export function giftLevel(paid) {
 
 // --- Répliques (identifiants de lines.js) ---
 const bags = {
-  greet: shuffled(['dg1', 'dg2', 'dg3', 'dg4', 'dg5', 'dg6']),
-  yes: shuffled(['dy1', 'dy2']),
-  no: shuffled(['dn1', 'dn2', 'dn3', 'dn4', 'dn5']),
+  greet: shuffled(['dg7', 'dg8', 'dg7', 'dg1', 'dg2', 'dg7', 'dg4', 'dg5', 'dg6', 'dg3']),
+  yes: shuffled(['dy4', 'dy1', 'dy5', 'dy2']),
+  no: shuffled(['dn1', 'dn2', 'dn3', 'dn4', 'dn5', 'dn6']),
 };
+// Thèmes qui ont leur propre phrase enregistrée
+const SPOKEN = ['Danse', 'Noel', 'Famille', 'Animal', 'Manger', 'Travail', 'Sante', 'Vacances', 'Poli'];
 export const greetLine = (mode) => (mode === 'santa' && Math.random() < 0.5 ? 'sHello' : bags.greet());
 export function replyLine(verdict, text, mode, rand = Math.random) {
   if (verdict === 'jail') return isRude(text) ? 'dpRude' : 'dpContrebande';
   const th = theme(text);
   if (verdict === 'accept') {
     if (mode === 'santa' && rand() < 0.5) return 'sYes';
-    if (th && rand() < 0.85) return `dy${th}`;
-    return rand() < 0.2 ? 'dy3' : bags.yes();
+    if (SPOKEN.includes(th) && rand() < 0.6) return `dy${th}`;
+    return rand() < 0.1 ? 'dy3' : bags.yes();
   }
   if (mode === 'santa' && rand() < 0.5) return 'sNo';
   return th === 'Danse' ? 'dnDanse' : bags.no();
@@ -139,14 +130,5 @@ export class Border extends Game {
     this.stats[verdict]++;
     this.streak = verdict === 'accept' ? this.streak + 1 : 0;
     return verdict;
-  }
-  /** Métier donné au nouvel habitant : celui dont il parle une fois sur deux, sinon au hasard. */
-  job(text, rand = Math.random) {
-    const t = norm(text);
-    const asked = JOBS.findIndex((j) => j[4].test(t));
-    if (asked >= 0 && rand() < 0.5) return asked;
-    let r = rand() * JOBS.reduce((s, j) => s + j[2], 0);
-    const i = JOBS.findIndex((j) => (r -= j[2]) < 0);
-    return i < 0 ? JOBS.length - 1 : i;
   }
 }

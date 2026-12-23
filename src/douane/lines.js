@@ -1,4 +1,4 @@
-// Répliques du douanier. Chaque entrée a deux prises : public/voice/<id>-1.mp3 et <id>-2.mp3 (une seule pour les métiers « dj »).
+// Répliques du douanier. Chaque entrée a deux prises : public/voice/<id>-1.mp3 et <id>-2.mp3.
 import { CASTS as ALL, VOICE as RICH } from '../lines.js';
 
 export const VOICE = {
@@ -8,6 +8,8 @@ export const VOICE = {
   dg4: 'Halte ! Que venez-vous faire ici ?',
   dg5: 'Bonjour. Quelque chose à déclarer ?',
   dg6: 'Ne touchez pas à ma barrière.',
+  dg7: 'Raison de la visite ?',
+  dg8: 'Alors, vous venez pourquoi ?',
   dyFamille: "Pour la famille, ma barrière s'ouvre.",
   dyTravail: 'Un travailleur ! On a besoin de vous.',
   dyManger: 'Gardez-moi une part, et passez !',
@@ -20,11 +22,14 @@ export const VOICE = {
   dy1: 'Tout est en règle. Bienvenue !',
   dy2: 'Allez, je lève la barrière.',
   dy3: "Bon… je n'ai rien vu. Passez.",
+  dy4: 'Tampon vert ! Allez, filez !',
+  dy5: 'Accepté ! Bonne route !',
   dn1: 'Refusé ! Demi-tour !',
   dn2: 'Ça ne tient pas debout. Refusé !',
   dn3: "Votre raison n'est pas valable.",
   dn4: 'Même mon chien ne vous croit pas.',
   dn5: "J'ai dit non, et c'est non.",
+  dn6: 'Tampon rouge ! Au revoir !',
   dnDanse: 'Jolie danse, mais pas de tampon.',
   dxShrink: 'Trop grand pour ma ville. Rétréci !',
   dxIce: 'Ça va vous rafraîchir. Congelé !',
@@ -38,22 +43,11 @@ export const VOICE = {
   deChase: 'Arrêtez cette voiture !',
   dePass: 'Coupe-file ! Laissez passer !',
   deChief: 'Nouveau chef ! À vos ordres !',
-  dj0: 'Vous serez facteur !',
-  dj1: 'Vous serez jardinier !',
-  dj2: 'Vous serez boulanger !',
-  dj3: 'Vous serez professeur !',
-  dj4: 'Vous serez pompier !',
-  dj5: 'Vous serez médecin !',
-  dj6: 'Vous serez footballeur !',
-  dj7: "Vous serez pilote d'avion !",
-  dj8: 'Vous serez astronaute !',
-  dj9: 'Voici notre nouveau maire !',
   // Le Père Noël tient la cabine : mêmes enregistrements que dans l'autre jeu
   sHello: RICH.sHello,
   sYes: RICH.sYes,
   sNo: RICH.sNo,
 };
-export const clips = (id) => (id.startsWith('dj') ? [`voice/${id}-1.mp3`] : [`voice/${id}-1.mp3`, `voice/${id}-2.mp3`]);
 
 // Mêmes comédiens que l'autre jeu, sans les phrases qui parlent d'argent
 export const CASTS = ALL.map((c) => ({ ...c, sad: c.sad.filter((r) => !/Radin|€/.test(r.text)) }));
