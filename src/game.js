@@ -68,7 +68,7 @@ export const THANKS = ['Merci !!!', 'Oh mon dieu !', 'Je rêve ?!', 'Trop fort !
 export const SULKS = ['Oh non…', 'Pas cool.', 'Même pas 1 € ?', 'J’ai le cœur brisé…', 'Radin !', 'Snif…', 'Je retenterai…', 'C’était une bonne excuse…', 'Tant pis.', 'Quelle journée…'];
 
 // --- Analyse des messages ---
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’`]/g, "'");
+export const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’`]/g, "'");
 
 // « allo doudou », « alo doudou », « ALLÔ, DOUDOU !! »…
 export const isDoudou = (s) => /\ball?o+h?[\s,.!-]*dou+dou/.test(norm(s));
@@ -78,9 +78,12 @@ export const isSixSeven = (s) => /(?<!\d[\s.-]?)(6[\s.,/-]*7[\s.,!-]*)+(?![\s.-]
 /** Danse demandée par le message : son et titre à jouer, ou null. */
 export const danceOf = (s) => (isDoudou(s) ? 'doudou' : isSixSeven(s) ? 'sixseven' : null);
 
+/** Message réduit à « 67 » ou « allô doudou » : c'est le son de la danse qui parle. */
+export const justDance = (s) => danceOf(s) && !s.replace(/[\d\s\p{P}]|six|seven|all?[oô]+h?|dou+dou+/giu, '');
+
 const RUDE = /\b(connards?|connasses?|putes?|putain|encules?|salopes?|batards?|fdp|ntm|tg|ta gueule|nique\w*|pd|merdes?)\b/;
-const POLITE = /\b(s'?il (vous|te) plait|svp|stp|bonjour|bonsoir|merci|pardon|excusez|monsieur|je voudrais|j'aimerais|aidez)/;
-const THEMES = [
+export const POLITE = /\b(s'?il (vous|te) plait|svp|stp|bonjour|bonsoir|merci|pardon|excusez|monsieur|je voudrais|j'aimerais|aidez)/;
+export const THEMES = [
   ['Noel', /\b(noel|cadeaux?|sapin|reveillon)\b/],
   ['Famille', /\b(maman|papa|mere|pere|soeur|frere|grand-?mere|mamie|papi|famille|enfants?|anniversaire|bebe)\b/],
   ['Animal', /\b(chats?|chiens?|hamsters?|lapins?|animal|animaux|croquettes|poissons?|cheval)\b/],

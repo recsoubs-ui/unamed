@@ -48,4 +48,3 @@ export const CASTS = [
   { woman: true, happy: [{ id: 'f1y1', text: 'Oh mon dieu !' }, { id: 'f1y2', text: 'Maman, regarde !' }], sad: [{ id: 'f1n1', text: 'Même pas 1 € ?' }, { id: 'f1n2', text: 'Pfff… tant pis.' }] },
   { woman: true, happy: [{ id: 'f2y1', text: 'Meilleur jour de ma vie !' }, { id: 'f2y2', text: 'Vous êtes un ange !' }], sad: [{ id: 'f2n1', text: 'J’ai le cœur brisé…' }, { id: 'f2n2', text: 'Je retenterai !' }] },
 ];
-export const WOMAN = 0; // numéro de la voix de femme dans le modèle du serveur

@@ -79,6 +79,17 @@ export function drawFace(c, mood, size = 128) {
   }
   c.restore();
 }
+/** Photo d'identité affichée sur la carte ; sans personnage, un fond vide. */
+export function drawPortrait(canvas, l) {
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#c5e3ff'; c.fillRect(0, 0, 160, 160);
+  if (!l) return;
+  c.fillStyle = l.shirt; c.fillRect(22, 124, 116, 36);
+  if (l.style === 'long' || l.style === 'afro') { c.fillStyle = l.hair; c.fillRect(26, 20, 108, 104); }
+  c.fillStyle = l.skin; c.fillRect(36, 34, 88, 92);
+  c.fillStyle = l.style === 'cap' ? l.cap : l.hair; c.fillRect(32, 18, 96, 26);
+  c.save(); c.translate(34, 32); drawFace(c, 'neutral', 92); c.restore();
+}
 const faces = new Map();
 const faceMat = (mood) => cached(faces, mood, () => {
   const cv = document.createElement('canvas');
@@ -164,8 +175,8 @@ function copOutfit(c) {
 }
 
 export const DANCE_PERIOD = 0.8; // mesuré sur la vidéo : un balancier complet des bras
-const ICE = new THREE.MeshStandardMaterial({ color: 0x9bdcff, roughness: 0.15, emissive: 0x1c5f8a, emissiveIntensity: 0.35 });
-const GLASS = new THREE.MeshStandardMaterial({ color: 0x8fdcff, roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
+export const ICE = new THREE.MeshStandardMaterial({ color: 0x9bdcff, roughness: 0.15, emissive: 0x1c5f8a, emissiveIntensity: 0.35 });
+export const GLASS = new THREE.MeshStandardMaterial({ color: 0x8fdcff, roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
 
 export class Character {
   constructor(look, { scale = 1, kind = 'guest' } = {}) {
@@ -211,7 +222,7 @@ export class Character {
 
     this.base = kind === 'rich' || kind === 'santa' ? 'stern' : 'neutral';
     this.mood = this.base;
-    this.pose = 'idle'; // idle | beg | cheer | sad | give
+    this.pose = 'idle'; // idle | beg | cheer | sad | give | drive
     this.talking = false;
     this.t = Math.random() * 10;
     this.path = [];
@@ -303,6 +314,10 @@ export class Character {
     if (this.pose === 'beg') {
       q.armLx = -1.25 + Math.sin(t * 6) * 0.22;
       q.armRx = -1.25 + Math.sin(t * 6 + 0.8) * 0.22;
+    } else if (this.pose === 'drive') {
+      // Mains sur le volant ; en parlant, une main s'agite
+      q.armLx = q.armRx = -1.1;
+      if (this.talking) q.armRx = -1.7 + Math.sin(t * 9) * 0.4;
     } else if (this.pose === 'cheer') {
       q.armLx = q.armRx = -2.75 + Math.sin(t * 11) * 0.18;
       q.hop = Math.abs(Math.sin(t * 7)) * 0.16;

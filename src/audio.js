@@ -1,5 +1,19 @@
 // Vrais bruitages et répliques enregistrées ; versions synthétisées en secours.
-import { VOICE, CASTS, WOMAN } from './lines.js';
+
+// Réglé par chaque jeu avec configure() : ses répliques, ses comédiens, ses bruitages en plus
+let VOICE = {}; // id -> texte
+let CASTS = [];
+let EXTRA = [];
+let root = ''; // chemin vers la racine du site
+let clips = (id) => [`voice/${id}-1.mp3`, `voice/${id}-2.mp3`];
+const WOMAN = 0; // numéro de la voix de femme dans le modèle du serveur
+export function configure(o) {
+  VOICE = o.voice;
+  CASTS = o.casts;
+  EXTRA = o.sounds || [];
+  root = o.root || '';
+  clips = o.clips || clips;
+}
 
 let ctx = null;
 let speed = 1;
@@ -20,9 +34,10 @@ export async function unlock(rate = 1) {
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '));
   } catch { /* pas de synthèse vocale : le jeu reste lisible */ }
   // Sans enregistrements (page d'essai), inutile de demander tous les fichiers
-  if (!(await loadTo(takes, 'g1', 'voice/g1-1.mp3'))) return;
-  for (const id of REAL) loadTo(sounds, id, `sfx/${id}.mp3`);
-  for (const id of Object.keys(VOICE)) for (const take of [1, 2]) if (id + take !== 'g11') loadTo(takes, id, `voice/${id}-${take}.mp3`);
+  const lines = Object.keys(VOICE).flatMap((id) => clips(id).map((url) => [id, url]));
+  if (!(await loadTo(takes, ...lines.shift()))) return;
+  for (const id of [...REAL, ...EXTRA]) loadTo(sounds, id, `sfx/${id}.mp3`);
+  for (const line of lines) loadTo(takes, ...line);
   for (const cast of CASTS) for (const r of [...cast.happy, ...cast.sad]) loadTo(takes, r.id, `voice/${r.id}-1.mp3`);
 }
 /** Après un appel ou un passage dans une autre application, l'iPhone laisse le son en pause. */
@@ -33,7 +48,7 @@ const takes = {}; // id -> AudioBuffer[] : répliques enregistrées
 const sounds = {}; // id -> AudioBuffer[] : bruitages enregistrés
 async function loadTo(store, id, url) {
   try {
-    const res = await fetch(url);
+    const res = await fetch(root + url);
     if (!res.ok) return false;
     // Décodé d'abord : la liste ne doit jamais être visible vide
     const buf = await ctx.decodeAudioData(await res.arrayBuffer());
@@ -154,6 +169,7 @@ const synth = {
 /** Vrai bruitage s'il est chargé, sinon version synthétisée. */
 export const sfx = {
   ...synth,
+  play: (id, options) => real(id, options),
   stamp: () => real('stamp', { vol: 1.2 }) || synth.tok(),
   steps: () => real('steps', { vol: 0.55 }),
   buzz: () => real('buzz', { vol: 0.5 }) || synth.buzz(),
@@ -199,7 +215,7 @@ export const useNatural = (on) => (natural = on);
 export async function prepare(text, { cast }) {
   if (!ctx || !natural) return null;
   try {
-    const res = await fetch(`api/voice?${new URLSearchParams({ text, voice: cast.woman ? WOMAN : 1 - WOMAN })}`);
+    const res = await fetch(`${root}api/voice?${new URLSearchParams({ text, voice: cast.woman ? WOMAN : 1 - WOMAN })}`);
     return res.status === 200 ? await ctx.decodeAudioData(await res.arrayBuffer()) : null;
   } catch {
     return null;

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="La douane" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛃</text></svg>" />
+    <title>Passe la douane !</title>
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="view" aria-label="Simulation 3D"></canvas>
+      <div id="labels"></div>
+      <h1 id="title">PASSE LA DOUANE</h1>
+      <ul id="stats">
+        <li class="g"><b id="n-accept">0</b>HABITANTS</li>
+        <li class="r"><b id="n-refuse">0</b>REFUSÉS</li>
+        <li class="k"><b id="n-jail">0</b>EN PRISON</li>
+        <li class="o"><b id="n-wait">0</b>EN ATTENTE</li>
+      </ul>
+      <strong id="stamp" hidden></strong>
+      <strong id="shout" hidden></strong>
+      <p id="cta">ÉCRIS TA <em>RAISON</em> DANS LE CHAT !</p>
+      <p id="santa" class="pill blue"></p>
+      <div id="talk" hidden><small></small><span></span></div>
+      <section id="card">
+        <header>LAISSEZ-PASSER<span id="card-n"></span></header>
+        <div>
+          <canvas id="portrait" width="160" height="160"></canvas>
+          <dl>
+            <div><dt>NOM</dt><dd id="card-name">En attente…</dd></div>
+            <div><dt>MÉTIER</dt><dd id="card-job">…</dd></div>
+            <div><dt>RAISON DE LA VISITE</dt><dd id="card-text">Écris dans le chat pour passer !</dd></div>
+          </dl>
+          <strong id="ink" hidden></strong>
+        </div>
+      </section>
+      <aside id="gifts" hidden>
+        <b>SUPER CHAT</b>
+        <p>🎟️ COUPE-FILE<small>Tu passes tout de suite</small></p>
+        <p>🌊 TSUNAMI, 5 €<small>Accepté, et la file aussi</small></p>
+        <p>👮 CHEF, 10 €<small>Tsunami et ton nom sur la cabine</small></p>
+      </aside>
+      <p id="nexts" hidden>PROCHAINS <span></span><span></span><b></b></p>
+      <div id="zones" hidden><i>Chaîne et bouton S'abonner</i><i>Boutons</i><i>Chat YouTube</i></div>
+      <p id="streak" hidden></p>
+      <div id="win" hidden><i></i><small></small><b></b></div>
+      <p id="event" hidden></p>
+      <canvas id="fx"></canvas>
+      <div id="flash"></div>
+    </main>
+
+    <form id="chatbar" hidden>
+      <input id="say" maxlength="140" placeholder="Écris ta raison…" aria-label="Ton message" autocomplete="off" enterkeyhint="send" />
+      <button type="submit" aria-label="Envoyer">➤</button>
+    </form>
+    <button id="gear" aria-label="Réglages">⚙︎</button>
+    <dialog id="panel">
+      <form id="setup">
+        <h2>Passe la douane !</h2>
+        <label class="yt">Colle le lien de ton live YouTube
+          <input id="source" placeholder="https://youtube.com/live/…" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </label>
+        <p id="status" role="status"></p>
+        <button type="submit">Lancer</button>
+        <div id="full" hidden>
+          <b>Pour le plein écran, sans les barres :</b>
+          <ol>
+            <li>Appuie sur Partager <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9H5v12h14V9h-3M12 15V2M8 6l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg> en haut de l'écran.</li>
+            <li>Choisis « Sur l'écran d'accueil ».</li>
+            <li>Ouvre le jeu avec sa nouvelle icône.</li>
+          </ol>
+        </div>
+        <details>
+          <summary>Options</summary>
+          <label class="check"><input id="demo" type="checkbox" checked /> Faux spectateurs (démo)</label>
+          <label class="check"><input id="play" type="checkbox" checked /> Barre pour écrire moi-même</label>
+          <label class="check"><input id="showzones" type="checkbox" /> Montrer les zones cachées par YouTube</label>
+          <label class="check"><input id="showgifts" type="checkbox" /> Montrer le panneau Super Chat</label>
+        </details>
+        <a class="other" href="../">💰 Jouer à Demande de l'argent</a>
+      </form>
+    </dialog>
+    <script type="module" src="/src/douane/main.js"></script>
+  </body>
+</html>

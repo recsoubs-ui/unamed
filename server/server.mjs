@@ -31,8 +31,8 @@ function getChat(source) {
     if (chats.size >= MAX_LIVES) return null;
     const chat = new ChatSource(source);
     c = { chat, status: { state: 'connecting', info: 'Connexion au live…' }, log: [], count: 0, asked: 0 };
-    chat.on('message', ({ name, text }) => {
-      c.log.push({ n: ++c.count, name, text });
+    chat.on('message', ({ name, text, paid }) => {
+      c.log.push({ n: ++c.count, name, text, ...(paid && { paid }) });
       if (c.log.length > KEEP) c.log.shift();
     });
     chat.on('status', (s) => {
@@ -67,7 +67,7 @@ function handleMessages(res, url) {
   const asked = url.searchParams.get('after');
   // Serveur redémarré : son compteur est reparti de zéro
   const after = asked === null ? c.count : Number(asked) > c.count ? 0 : Number(asked) || 0;
-  json(res, 200, { status: c.status, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ name, text }) => ({ name, text })) });
+  json(res, 200, { status: c.status, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ n, ...m }) => m) });
 }
 
 /** Voix d'un message du chat (WAV). 204 : pas de voix, la page prend celle du téléphone. */
@@ -84,7 +84,11 @@ function serveStatic(req, res, url) {
   const dist = path.join(root, 'dist');
   let file = path.normalize(path.join(dist, decodeURIComponent(url.pathname)));
   if (!file.startsWith(dist)) return res.writeHead(403).end();
-  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) {
+    // « /douane » doit devenir « /douane/ », sinon la page ne trouve pas ses fichiers
+    if (!url.pathname.endsWith('/')) return res.writeHead(301, { Location: `/${path.relative(dist, file)}/` }).end();
+    file = path.join(file, 'index.html');
+  }
   if (!fs.existsSync(file)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Introuvable');

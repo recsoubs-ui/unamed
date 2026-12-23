@@ -85,6 +85,7 @@ dd { color: #16130f; font-size: 3.1cqw; line-height: 1.25; overflow: hidden; dis
 #panel :focus-visible, #gear:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
 #panel { max-height: 92dvh; overflow: auto; }
 #panel details { font: 600 14px/1.45 Arial, sans-serif; }
+#panel .other { color: #ffc83d; font: 700 14px/1.4 Arial, sans-serif; text-align: center; padding: 6px; }
 #panel summary { cursor: pointer; padding: 6px 0; text-decoration: underline; }
 #panel details .check { margin-top: 10px; }
 

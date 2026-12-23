@@ -12,7 +12,7 @@ const SHOTS = { wide: [-0.32, 2.0, 11.2, 1.0], guest: [-0.62, 2.0, 9.9, 1.05], h
 const FOV = 40;
 const WALL = -9;
 
-function canvasPlane(parent, w, h, x, y, z, draw, res = 128) {
+export function canvasPlane(parent, w, h, x, y, z, draw, res = 128) {
   const cv = document.createElement('canvas');
   cv.width = w * res;
   cv.height = h * res;
@@ -26,9 +26,9 @@ function canvasPlane(parent, w, h, x, y, z, draw, res = 128) {
   parent.add(m);
   return m;
 }
-const font = (px) => `900 ${px}px Montserrat, Arial Black, sans-serif`;
+export const font = (px) => `900 ${px}px Montserrat, Arial Black, sans-serif`;
 
-function gift(parent, s, color, ribbon, x, y, z) {
+export function gift(parent, s, color, ribbon, x, y, z) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = x * 0.6;
@@ -48,16 +48,56 @@ function goldPile(parent, x, y, z) {
   for (let r = 0; r < 3; r++) for (let i = 0; i < 3 - r; i++) box(parent, 0.5, 0.2, 0.3, 0xffc93c, x + (i - (2 - r) / 2) * 0.54, y + 0.1 + r * 0.21, z, GOLD);
 }
 
-export class World {
-  constructor(canvas) {
+/** Base des deux jeux : rendu, caméra, secousses. shots : plans [x, hauteur, distance, hauteur visée, profondeur visée]. */
+export class Stage3D {
+  constructor(canvas, shots, fov, far = 60) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xcfc3ad);
-    this.camera = new THREE.PerspectiveCamera(FOV, 9 / 16, 0.1, 60);
+    this.fov = fov;
+    this.camera = new THREE.PerspectiveCamera(fov, 9 / 16, 0.1, far);
+    this.shots = shots;
     this.shot = 'wide';
-    this.cam = [...SHOTS.wide];
+    this.cam = [...shots.wide];
+    this.shake = 0;
+    this.zoom = 0;
+    this.alarm = false;
+  }
+  /** Point 3D -> pourcentage de l'écran. */
+  project(x, y, z) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return [(v.x + 1) * 50, (1 - v.y) * 50];
+  }
+
+  resize(w, h, maxRatio = 2) {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+    this.renderer.setSize(w, h, false);
+    // Écran plus haut que 9:16 : on garde la même largeur de décor
+    this.camera.aspect = w / h;
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.fov / 2)) * Math.max(1, 9 / 16 / (w / h))));
+    this.camera.updateProjectionMatrix();
+  }
+  /** Place la caméra et dessine l'image. */
+  film(dt, time) {
+    this.shake = Math.max(0, this.shake - dt * 1.6);
+    this.zoom = Math.max(0, this.zoom - dt * 0.7);
+    const s = this.shake * this.shake * 0.22;
+    this.shots[calm ? 'wide' : this.shot].forEach((v, i) => (this.cam[i] += (v - this.cam[i]) * Math.min(1, dt * 3.2)));
+    const [cx, cy, cz, look, depth = 0] = this.cam;
+    this.camera.position.set(cx + Math.sin(time * 61) * s, cy + Math.sin(time * 47) * s, cz);
+    this.camera.lookAt(cx, look, depth);
+    this.camera.zoom = 1 + this.zoom * 0.09;
+    this.camera.updateProjectionMatrix();
+    if (this.alarm) this.hemi.color.set(Math.floor(time * 2.5) % 2 ? 0xff6b6b : 0x6b8cff);
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+export class World extends Stage3D {
+  constructor(canvas) {
+    super(canvas, SHOTS, FOV);
+    this.scene.background = new THREE.Color(0xcfc3ad);
 
     this.hemi = new THREE.HemisphereLight(0xfff4e0, 0xa08c70, 1.5);
     this.scene.add(this.hemi);
@@ -91,9 +131,6 @@ export class World {
     this._sack();
     this._party();
     this.setMode(null);
-    this.shake = 0;
-    this.zoom = 0;
-    this.alarm = false;
     this.flying = [];
   }
 
@@ -300,21 +337,6 @@ export class World {
     }
   }
 
-  /** Point 3D -> pourcentage de l'écran. */
-  project(x, y, z) {
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
-    return [(v.x + 1) * 50, (1 - v.y) * 50];
-  }
-
-  resize(w, h, maxRatio = 2) {
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
-    this.renderer.setSize(w, h, false);
-    // Écran plus haut que 9:16 : on garde la même largeur de décor
-    this.camera.aspect = w / h;
-    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * Math.max(1, 9 / 16 / (w / h))));
-    this.camera.updateProjectionMatrix();
-  }
-
   update(dt, time, beat) {
     for (const c of [this.rich, this.santa, ...this.seated]) if (c.root.visible) c.update(dt, beat);
     this.bulbs.forEach((g, k) => g.forEach((m) => (m.emissiveIntensity = Math.floor(time * 1.6) % 2 === k ? 1.3 : 0.25)));
@@ -329,21 +351,11 @@ export class World {
       this.scene.remove(f.m);
       return false;
     });
-    this.shake = Math.max(0, this.shake - dt * 1.6);
-    this.zoom = Math.max(0, this.zoom - dt * 0.7);
-    const s = this.shake * this.shake * 0.22;
-    SHOTS[calm ? 'wide' : this.shot].forEach((v, i) => (this.cam[i] += (v - this.cam[i]) * Math.min(1, dt * 3.2)));
-    const [cx, cy, cz, look] = this.cam;
-    this.camera.position.set(cx + Math.sin(time * 61) * s, cy + Math.sin(time * 47) * s, cz);
-    this.camera.lookAt(cx, look, 0);
-    this.camera.zoom = 1 + this.zoom * 0.09;
-    this.camera.updateProjectionMatrix();
-    if (this.alarm) this.hemi.color.set(Math.floor(time * 2.5) % 2 ? 0xff6b6b : 0x6b8cff);
-    this.renderer.render(this.scene, this.camera);
+    this.film(dt, time);
   }
 }
 /** Fusionne le décor fixe par matériau : bien moins d'appels de dessin, important sur téléphone. */
-function mergeByMaterial(group) {
+export function mergeByMaterial(group) {
   group.updateMatrixWorld(true);
   const byMat = new Map();
   group.traverse((o) => o.isMesh && byMat.set(o.material, [...(byMat.get(o.material) || []), o]));
@@ -356,7 +368,7 @@ function mergeByMaterial(group) {
     group.add(mesh);
   }
 }
-function add45(parent, color, x, y, z) {
+export function add45(parent, color, x, y, z) {
   const m = box(parent, 0.3, 0.3, 0.1, color, x, y, z);
   m.rotation.z = Math.PI / 4;
   return m;

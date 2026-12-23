@@ -1,0 +1,636 @@
+// Assemble la douane : chat -> file de voitures -> douanier -> tampon.
+import '@fontsource/montserrat/latin-900.css';
+import '../styles.css';
+import './douane.css';
+import { DEMO_NAMES, danceOf, justDance, shuffled } from '../game.js';
+import { Border, JOBS, DEMO_REASONS, THANKS, SULKS, greetLine, replyLine } from './game.js';
+import { VOICE, CASTS, clips } from './lines.js';
+import { World, LANE } from './scene.js';
+import { Car, LENGTH, curve, giantStamp } from './car.js';
+import { drawPortrait } from '../character.js';
+import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction } from '../audio.js';
+import { initFx, updateFx, burst, rain, puff, particles, calm } from '../fx.js';
+import { $, SPEED, sleep, clock, setText, bump, flash, slam, shout, DANCES, banner, hideBanner, during, fitStage } from '../stage.js';
+import { setupLive } from '../live.js';
+
+configure({ voice: VOICE, casts: CASTS, clips, root: '../', sounds: ['carin', 'carout', 'barrier', 'cage', 'wave', 'crush', 'chase'] });
+const SANTA_WAIT = 10 * 60;
+const MODES = {
+  santa: { time: 5 * 60, title: '🎅 LE PÈRE NOËL !', label: '🎅 LE PÈRE NOËL REPART DANS', color: 'red', voice: 'sHello' },
+  open: { time: 60, title: '🎉 FRONTIÈRE OUVERTE !', label: '🎉 TOUT LE MONDE PASSE', color: 'green', voice: 'deOpen' },
+};
+const eventGap = () => 80 + Math.random() * 50;
+const VISIBLE = 4; // voitures modélisées derrière celle qui est contrôlée
+const GAP = LENGTH + 0.9;
+const TSUNAMI = 5; // voitures emportées par la vague
+
+await document.fonts.load('900 20px Montserrat').catch(() => {});
+const world = new World($('view'));
+const game = new Border();
+let time = 0;
+const cars = new Set(); // { car: Car, tag: HTMLElement }
+let front = null;
+let beat = null;
+let mode = null; // null | 'santa' | 'open'
+let modeLeft = 0;
+let nextSanta = SANTA_WAIT;
+let nextEvent = eventGap();
+const nextSurprise = shuffled(['open', 'tsunami', 'chase']);
+const nextThanks = shuffled(THANKS);
+const nextSulk = shuffled(SULKS);
+const nextExit = shuffled(['shrink', 'ice', 'rocket', 'spin', 'stamp']);
+const nextName = shuffled(DEMO_NAMES);
+const nextReason = shuffled(DEMO_REASONS);
+
+// --- Affichage ---
+function refresh() {
+  bump('n-accept', game.stats.accept);
+  bump('n-refuse', game.stats.refuse);
+  bump('n-jail', game.stats.jail);
+  bump('n-wait', game.waiting.length);
+  const [a, b] = $('nexts').querySelectorAll('span');
+  $('nexts').hidden = !game.waiting.length;
+  setText(a, game.waiting[0]?.name || '');
+  setText(b, game.waiting[1]?.name || '');
+  setText($('nexts').querySelector('b'), game.waiting.length > 2 ? `+${game.waiting.length - 2}` : '');
+  $('streak').hidden = game.streak < 2;
+  setText($('streak'), `🔥 SÉRIE ×${game.streak}`);
+}
+/** Boîte de dialogue en bas : blanche pour le conducteur, bleue pour le douanier. */
+function talk(text, who = '', name = '') {
+  const el = $('talk');
+  el.hidden = true;
+  $('cta').hidden = !!text;
+  if (!text) return;
+  el.className = who;
+  setText(el.querySelector('small'), name);
+  setText(el.querySelector('span'), text);
+  el.classList.toggle('long', text.length > 60);
+  void el.offsetWidth; // relance l'animation
+  el.hidden = false;
+}
+const STAMPS = { accept: 'ACCEPTÉ', refuse: 'REFUSÉ', jail: 'PRISON' };
+function stamp(verdict) {
+  for (const id of ['stamp', 'ink']) {
+    const el = $(id);
+    el.hidden = true;
+    if (!verdict) continue;
+    el.className = verdict;
+    el.textContent = STAMPS[verdict];
+    void el.offsetWidth;
+    el.hidden = false;
+  }
+  if (verdict) sfx.stamp();
+}
+function card(guest) {
+  drawPortrait($('portrait'), guest?.car.car.driver.look);
+  setText($('card-n'), guest ? `N° ${String(guest.number).padStart(4, '0')}` : '');
+  setText($('card-name'), guest?.name || 'En attente…');
+  setText($('card-text'), guest ? '…' : 'Écris dans le chat pour passer !');
+  setText($('card-job'), '…');
+}
+function shake(v) {
+  if (!calm) world.shake = v;
+}
+
+// --- Voitures ---
+function spawn(options, name = '', z = null) {
+  const car = new Car(options);
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  tag.textContent = name;
+  tag.hidden = !name;
+  $('labels').append(tag);
+  const last = Math.min(0, ...[...cars].filter((p) => p.car.root.position.x > -1).map((p) => p.car.root.position.z));
+  car.root.position.set(0, 0, z ?? Math.min(-46, last - GAP));
+  world.scene.add(car.root);
+  const p = { car, tag };
+  cars.add(p);
+  return p;
+}
+function remove(p) {
+  world.scene.remove(p.car.root);
+  p.tag.remove();
+  cars.delete(p);
+}
+const leave = (p, points, options) => p.car.drive(points, { stop: false, ...options }).then(() => remove(p));
+/** Demi-tour : la voiture prend l'autre voie et repart d'où elle vient. */
+const U_TURN = [...curve([[0, 0], [-0.7, 0.9], [-2, 1.1], [LANE, -0.4], [LANE, -4]]), [LANE, -60]];
+
+/** Choisit la voix du conducteur et demande la lecture de son message à l'avance. */
+function getReady(guest) {
+  if (guest.voice) return;
+  guest.voice = guestVoice(guest.car.car.driver.look.style === 'long' || Math.random() < 0.35);
+  guest.audio = justDance(guest.raw) ? 'silence' : prepare(guest.text, guest.voice);
+}
+const newCar = (guest) => {
+  const p = spawn({}, guest.name);
+  if (guest.level) p.tag.classList.add('vip');
+  return p;
+};
+/** Fait avancer la file : chaque voiture roule jusqu'à sa place. */
+function lineUp() {
+  game.waiting.slice(0, VISIBLE).forEach((g, i) => {
+    const fresh = !g.car;
+    g.car ||= newCar(g);
+    if (i === 0) getReady(g); // une seule voix d'avance : le serveur gratuit est petit
+    if (g.car.slot === i) return;
+    g.car.slot = i;
+    const z = -GAP * (i + 1);
+    // Un coupe-file se glisse dans la file : les autres reculent d'une place
+    if (fresh && g.level && game.waiting[i + 1]?.car) g.car.car.root.position.set(-1.6, 0, z - 2);
+    g.car.car.drive([[0, z]]);
+  });
+  // Voitures repoussées trop loin par un coupe-file : elles reviendront à leur tour
+  game.waiting.slice(VISIBLE).forEach((g) => {
+    if (!g.car) return;
+    remove(g.car);
+    g.car = null;
+    g.voice = null;
+  });
+}
+
+let lastPop = 0;
+/** Chaque message du chat = une voiture qui se présente à la douane. */
+function onMessage({ name, text, paid }) {
+  const guest = game.add(name, text, paid);
+  if (!guest) return;
+  if (performance.now() - lastPop > 250) sfx.pop();
+  lastPop = performance.now();
+  if (!sweeping) lineUp();
+  refresh();
+}
+
+// --- Métier du nouvel habitant ---
+function showWin(title, text, cls) {
+  $('win').className = cls;
+  $('win').style.setProperty('--size', `${Math.min(15, 112 / Math.max(6, text.length))}cqw`);
+  setText($('win').querySelector('small'), title);
+  setText($('win').querySelector('b'), text);
+  $('win').hidden = false;
+}
+const TITLES = ['BIENVENUE !', 'BIENVENUE !', 'BIEN JOUÉ !', 'LA CLASSE !', 'ÉNORME !', 'LÉGENDAIRE !', '👑 JACKPOT 👑'];
+/** Roulette des métiers qui ralentit, puis le métier s'écrase à l'écran. */
+async function reveal(id, guest) {
+  const [job, emoji, , tier] = JOBS[id];
+  const steps = 12 + tier * 2;
+  for (let i = 0; i < steps; i++) {
+    const [name, icon] = JOBS[(i * 3 + id + 1) % JOBS.length];
+    showWin('TON MÉTIER ?', `${icon} ${name}`, '');
+    sfx.tick(i / steps);
+    await sleep(0.04 + 0.16 * (i / steps) ** 2.5);
+  }
+  await sleep(0.2);
+  showWin(TITLES[tier], `${emoji} ${job}`, `landed t${tier}`);
+  slam($('win').querySelector('b'));
+  setText($('card-job'), `${emoji} ${job}`);
+  sfx.boom();
+  sfx.fanfare(tier);
+  world.shot = 'wide';
+  guest.car.car.driver.pose = 'cheer';
+  burst('confetti', 22 + tier * 20);
+  if (tier >= 3) {
+    flash(0.35 + tier * 0.08);
+    world.zoom = 1;
+    for (const p of cars) if (p !== front) p.car.driver.pose = 'cheer';
+  }
+  shake(0.25 + tier * 0.12);
+  if (tier >= 5) rain('confetti', tier === 6 ? 6 : 2.5);
+  if (tier === 6) beat = 0; // nouveau maire : tout le monde danse
+  await say(`dj${id}`);
+  await sleep(0.6 + tier * 0.3);
+  if (tier === 6) beat = null;
+  for (const p of cars) p.car.driver.pose = 'drive';
+  $('win').hidden = true;
+}
+function react(p, text) {
+  p.tag.querySelector('.react')?.remove();
+  const el = document.createElement('i');
+  el.className = 'react';
+  el.textContent = text;
+  p.tag.append(el);
+}
+
+// --- Déroulé d'un contrôle ---
+async function officerSay(id) {
+  const o = world.officer;
+  world.shot = 'officer';
+  talk(VOICE[id], 'officer', o === world.santa ? 'PÈRE NOËL' : 'DOUANIER');
+  o.talking = true;
+  await say(id);
+  o.talking = false;
+}
+/** Même danse et même son que dans la vidéo : le conducteur, le douanier et toute la file. */
+async function doDance(id) {
+  if (DANCES[id]) shout(...DANCES[id]);
+  world.shot = 'wide';
+  beat = 0;
+  await sleep(dance(id));
+  beat = null;
+  shout('');
+}
+async function gate(open) {
+  if (world.open === open) return;
+  world.open = open;
+  if (!world.keepOpen) sfx.play('barrier', { vol: 0.8 });
+}
+
+// --- Départs des refusés : cinq sorts, chacun son tour ---
+const cloud = (car, kind, n, y = 0.3, down = 0) => {
+  const { x, z } = car.root.position;
+  puff(kind, n, ...world.project(x + (Math.random() - 0.5) * 1.6, y + car.alt, z + 1.4), down);
+};
+const EXITS = {
+  async shrink({ car }) {
+    shout('RÉTRÉCI !', 'violet');
+    sfx.shrink();
+    burst('confetti', 14, 0.4, 0.5);
+    // Rétrécit par à-coups, comme dans un dessin animé
+    await during(1.1, (k) => (car.size = 1 - 0.76 * k + Math.sin(k * 28) * 0.06 * (1 - k)));
+    await sleep(0.45);
+    return { speed: 5 };
+  },
+  async ice({ car }) {
+    shout('CONGELÉ !', 'icy');
+    sfx.ice();
+    car.freeze();
+    cloud(car, 'frost', 30, 1.2);
+    await during(0.45, (k) => car.block.scale.set(1, k, 1));
+    car.block.scale.setScalar(1);
+    await sleep(0.8);
+    return { speed: 6 };
+  },
+  async rocket({ car }) {
+    shout('DÉCOLLAGE !', 'hot');
+    sfx.rocket();
+    car.addRocket();
+    shake(0.5);
+    await during(0.7, (k) => {
+      car.rock = 0.05;
+      car.pitch = -0.5 * k;
+      cloud(car, 'smoke', 2);
+    });
+    await during(1.6, (k) => {
+      car.alt = 15 * k * k;
+      car.pitch = -0.5 - 0.8 * k;
+      cloud(car, 'fire', 2, 0, 0.35);
+      cloud(car, 'smoke', 1, -0.3, 0.2);
+    });
+    return null; // déjà partie
+  },
+  async spin({ car }) {
+    shout('TOUPIE !', 'lime');
+    sfx.spin();
+    await during(0.9, (k) => {
+      car.spin = 0.4 + k * 1.8;
+      cloud(car, 'smoke', 1, 0.05);
+    });
+    return { speed: 8 };
+  },
+  async stamp({ car }) {
+    shout('TAMPONNÉ !', 'crimson');
+    const s = giantStamp();
+    world.scene.add(s);
+    s.position.set(0, 12, 0);
+    await during(0.35, (k) => (s.position.y = 12 - 9.6 * k * k));
+    sfx.play('crush', { vol: 1.1 }) || sfx.boom();
+    shake(0.9);
+    await during(0.12, (k) => {
+      s.position.y = 2.4 - 1.95 * k;
+      car.squash = 1 - 0.84 * k;
+    });
+    cloud(car, 'smoke', 24, 0.2);
+    await sleep(0.55);
+    await during(0.6, (k) => (s.position.y = 0.45 + 12 * k * k));
+    world.scene.remove(s);
+    await sleep(0.25);
+    return { speed: 5 };
+  },
+};
+async function jail(p) {
+  const { car } = p;
+  shout('EN PRISON !', 'steel');
+  sfx.siren();
+  car.addCage();
+  await during(0.4, (k) => (car.cage.position.y = 10 * (1 - k * k)));
+  sfx.play('cage', { vol: 1.1 }) || sfx.boom();
+  shake(0.8);
+  world.alarm = true;
+  car.driver.pose = 'beg';
+  await sleep(1.5);
+  // La cage repart dans le ciel avec la voiture
+  await during(1.4, (k) => {
+    car.root.position.y = 13 * k * k;
+    car.rock = 0.06;
+  });
+  world.alarm = false;
+  world.setMode(mode);
+  remove(p);
+}
+
+async function serve(guest) {
+  front = guest.car ||= newCar(guest);
+  const { car, tag } = front;
+  const { driver } = car;
+  getReady(guest);
+  tag.classList.add('front');
+  stamp(null);
+  card(guest);
+  $('win').hidden = true;
+  sfx.play('carin', { vol: 0.6 });
+  const arrive = car.drive([[0, 0]]);
+  lineUp();
+  refresh();
+  gate(false);
+  const perk = [null, 'dePass', 'deTsunami', 'deChief'][guest.level || 0];
+  if (guest.level === 3) {
+    world.setChief(guest.name);
+    announce('👮 NOUVEAU CHEF !', 'gold');
+    burst('confetti', 90);
+  } else if (guest.level === 1) announce('🎟️ COUPE-FILE !', 'pink');
+  await Promise.all([arrive, officerSay(perk && guest.level !== 2 ? perk : greetLine(mode))]);
+  hideBanner();
+
+  world.shot = 'driver';
+  talk(guest.text, 'driver', guest.name);
+  setText($('card-text'), `« ${guest.text} »`);
+  driver.talking = true;
+  if (guest.audio === 'silence') await sleep(0.5);
+  else await guestSpeak(guest.text, guest.voice, guest.audio);
+  driver.talking = false;
+  const moves = danceOf(guest.raw);
+  if (moves) await doDance(moves);
+  await sleep(moves ? 0.3 : 0.8);
+  talk(null);
+  world.shot = 'officer';
+  await sleep(0.4);
+
+  const verdict = game.decide(guest, mode);
+  world.officer.pose = 'give'; // le bras s'abat avec le tampon
+  stamp(verdict);
+  refresh();
+  setTimeout(() => (world.officer.pose = 'idle'), 700 / SPEED);
+  if (verdict === 'accept') await accepted(guest);
+  else {
+    sfx.buzz();
+    driver.mood = 'sad';
+    if (verdict === 'refuse') sfx.aww();
+    await Promise.all([officerSay(replyLine(verdict, guest.raw, mode)), sleep(1.3)]);
+    world.shot = 'wide';
+    if (verdict === 'jail') {
+      talk(null);
+      stamp(null);
+      await jail(front);
+    } else await refused(guest);
+    await sleep(0.4);
+    shout('');
+  }
+  talk(null);
+  stamp(null);
+  front = null;
+  world.shot = 'wide';
+  if (verdict === 'accept' && guest.level >= 2) await tsunami();
+}
+async function accepted(guest) {
+  const p = front;
+  sfx.ding();
+  p.car.driver.mood = 'happy';
+  await officerSay(replyLine('accept', guest.raw, mode));
+  talk(null);
+  $('stamp').hidden = true;
+  await reveal(game.job(guest.raw), guest);
+  gate(true);
+  await sleep(0.45);
+  const cry = reaction(guest.voice, true);
+  react(p, cry?.text || nextThanks());
+  sfx.play('carout', { vol: 0.65 });
+  leave(p, [[0, 14]], { speed: 10, accel: 7 });
+  await sleep(1.25);
+}
+async function refused(guest) {
+  const p = front;
+  const cry = reaction(guest.voice, false);
+  react(p, cry?.text || nextSulk());
+  if (cry) await Promise.race([cry.end, sleep(1.1)]);
+  p.tag.querySelector('.react')?.remove();
+  const id = nextExit();
+  // Le douanier annonce le sort pendant qu'il se produit
+  const line = officerSay(`dx${id[0].toUpperCase()}${id.slice(1)}`);
+  world.shot = 'wide';
+  $('stamp').hidden = true;
+  const [out] = await Promise.all([EXITS[id](p), line]);
+  talk(null);
+  if (!out) return remove(p);
+  leave(p, U_TURN, { accel: 6, ...out });
+  await sleep(1.5);
+}
+
+// --- Événements ---
+function announce(title, cls) {
+  banner(title, cls);
+  sfx.whoosh();
+  flash(0.6);
+  shake(0.5);
+}
+async function startMode(id) {
+  const m = MODES[id];
+  announce(m.title, m.color);
+  mode = id;
+  modeLeft = m.time;
+  world.setMode(id);
+  if (id === 'open') sfx.play('barrier', { vol: 0.8 });
+  sfx.fanfare(5);
+  burst('confetti', 120);
+  rain('confetti', 3);
+  await Promise.all([officerSay(m.voice), sleep(2.4)]);
+  if (id === 'open') await doDance();
+  hideBanner();
+  talk(null);
+}
+let sweeping = false;
+/** Tsunami : la vague emporte les voitures qui attendent et les fait toutes entrer en ville. */
+async function tsunami() {
+  const lucky = game.waiting.slice(0, Math.min(TSUNAMI, VISIBLE)).filter((g) => g.car);
+  if (!lucky.length) return;
+  announce('🌊 TSUNAMI ! 🌊', 'sea');
+  sweeping = true;
+  sfx.play('wave') || sfx.whoosh();
+  const { wave } = world;
+  wave.visible = true;
+  wave.position.z = -50;
+  gate(true);
+  const line = officerSay('deTsunami');
+  world.officer.pose = 'cheer';
+  world.shot = 'wide';
+  await during(3.4, (k) => {
+    wave.position.z = -50 + 66 * k;
+    if (k > 0.2) hideBanner();
+    for (const { car: p } of lucky) {
+      const { car } = p;
+      if (car.root.position.z > wave.position.z + 1.5) continue;
+      // Prise par la vague : la voiture surfe devant, ballottée
+      car.path = [];
+      car.root.position.z = wave.position.z + 1.6 + (p.slot % 2);
+      car.root.position.x = [0, -1.5, 0.3, -2][p.slot % 4];
+      car.alt = 1.5 + Math.sin(time * 7 + p.slot) * 0.3;
+      car.rock = 0.16;
+      car.driver.pose = 'cheer';
+    }
+    if (Math.random() < 0.4) puff('frost', 2, Math.random() * 100, 30 + k * 50);
+  });
+  await line;
+  wave.visible = false;
+  world.officer.pose = 'idle';
+  talk(null);
+  flash(1);
+  shake(0.7);
+  for (const g of lucky) {
+    remove(g.car);
+    game.waiting.splice(game.waiting.indexOf(g), 1);
+  }
+  game.stats.accept += lucky.length;
+  sweeping = false;
+  lineUp();
+  refresh();
+  showWin('TOUS ACCEPTÉS !', `+${lucky.length} HABITANTS`, 'landed t3');
+  slam($('win').querySelector('b'));
+  sfx.fanfare(4);
+  burst('confetti', 90);
+  await sleep(1.8);
+  $('win').hidden = true;
+  gate(false);
+}
+/** Course-poursuite : un voleur force la frontière, la police le rattrape. */
+async function chase() {
+  // La voie de gauche doit être libre : une voiture refusée y repart peut-être encore
+  while ([...cars].some((p) => p.car.root.position.x < -0.5)) await sleep(0.3);
+  const make = (options) => {
+    const p = spawn(options, '', -52);
+    p.car.root.position.x = LANE;
+    return p;
+  };
+  announce('🚨 COURSE-POURSUITE !', 'red');
+  world.alarm = true;
+  sfx.siren();
+  await sleep(0.6);
+  sfx.play('chase', { vol: 0.9 });
+  const run = (options) => {
+    const p = make(options);
+    p.car.rock = 0.05;
+    return leave(p, [[LANE, -30], [LANE + 0.5, -20], [LANE - 0.2, -10], [LANE + 0.6, 0], [LANE + 1, 14]], { speed: 21, accel: 40 });
+  };
+  const thief = run({ kind: 'robber', color: 0x23252b, look: { skin: '#e8b48a', shirt: '#f1f3f5', pants: '#16161c', shoes: '#16161c' } });
+  const line = officerSay('deChase');
+  await sleep(1.1);
+  const cop = run({ kind: 'cop', color: 0xffffff, look: { skin: '#8d5524', shirt: '#2b4ec4', pants: '#14245c', shoes: '#111111' } });
+  await Promise.all([thief, cop, line]);
+  world.alarm = false;
+  world.setMode(mode);
+  hideBanner();
+  talk(null);
+  game.stats.jail++;
+  refresh();
+  showWin('BRAVO LA POLICE !', 'VOLEUR ATTRAPÉ', 'landed t4');
+  slam($('win').querySelector('b'));
+  sfx.play('cage', { vol: 1 });
+  sfx.fanfare(4);
+  burst('confetti', 90);
+  await sleep(1.8);
+  $('win').hidden = true;
+}
+const surprise = (id) => (id === 'tsunami' ? tsunami() : id === 'chase' ? chase() : startMode(id));
+async function maybeEvent() {
+  if (mode) {
+    if (modeLeft > 0) return;
+    mode = null;
+    world.setMode(null);
+    nextEvent = eventGap();
+  }
+  if (nextSanta <= 0) {
+    nextSanta = SANTA_WAIT + MODES.santa.time;
+    await startMode('santa');
+  } else if (nextEvent <= 0) {
+    nextEvent = eventGap();
+    await surprise(nextSurprise());
+  }
+}
+async function run() {
+  traffic();
+  for (;;) {
+    await maybeEvent().catch(console.error);
+    const guest = game.next();
+    if (!guest) {
+      await sleep(0.25);
+      continue;
+    }
+    try {
+      await serve(guest);
+    } catch (e) {
+      console.error(e); // une voiture en erreur ne doit pas arrêter le live
+      if (guest.car && cars.has(guest.car) && guest.car === front) remove(front);
+      front = null;
+      world.alarm = false;
+      world.setMode(mode);
+    }
+    await sleep(0.3);
+  }
+}
+/** De temps en temps, un habitant quitte la ville par l'autre voie, tant qu'elle est libre. */
+async function traffic() {
+  for (;;) {
+    await sleep(9 + Math.random() * 8);
+    const busy = world.alarm || sweeping || [...cars].some((p) => p.car.root.position.x < -0.5) || world.officer.pose === 'give' || $('stamp').hidden === false || $('shout').hidden === false;
+    if (busy || document.hidden) continue;
+    const p = spawn({}, '', 13);
+    p.car.root.position.x = LANE;
+    p.car.root.rotation.y = p.car.heading = Math.PI;
+    leave(p, [[LANE, -60]], { speed: 13, accel: 30 });
+  }
+}
+
+// --- Comptes à rebours ---
+function tickEvents(dt) {
+  nextSanta -= dt;
+  if (mode) modeLeft -= dt;
+  else nextEvent -= dt;
+  const left = (s) => clock(Math.max(0, Math.ceil(s)));
+  const teaser = Math.floor(time / 7) % 2;
+  setText($('santa'), mode ? `${MODES[mode].label} ${left(modeLeft)}` : teaser ? `🎁 SURPRISE DANS ${left(nextEvent)}` : `🎅 LE PÈRE NOËL ARRIVE DANS ${left(nextSanta)}`);
+  $('santa').className = `pill ${mode ? MODES[mode].color : 'blue'}`;
+}
+
+// --- Boucle d'affichage ---
+initFx($('fx'));
+const watchSpeed = fitStage(world);
+let last = performance.now();
+function frame(now) {
+  watchSpeed((now - last) / 1000);
+  const dt = Math.min(0.1, ((now - last) / 1000) * SPEED);
+  last = now;
+  time += dt;
+  if (beat !== null) beat += dt;
+  if (live.started) tickEvents(dt);
+  updateFx(dt);
+  for (const p of cars) {
+    p.car.update(dt, beat);
+    const { z, y } = p.car.root.position;
+    const [l, t] = world.project(p.car.x, p.car.top + y, z);
+    p.tag.style.transform = `translate(${l}cqw, ${t}cqh) translate(-50%, -100%)`;
+    // Au loin les pseudos se chevauchent : seuls les plus proches sont affichés
+    p.tag.style.visibility = z < -GAP * 2.6 || z > 6 ? 'hidden' : '';
+    p.tag.style.zIndex = Math.round(50 + z);
+  }
+  world.update(dt, time, beat);
+  requestAnimationFrame(frame);
+}
+
+// --- Réglages et chat ---
+const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: nextReason() }), api: '../' });
+const showGifts = () => ($('gifts').hidden = !$('showgifts').checked);
+$('showgifts').addEventListener('change', showGifts);
+
+refresh();
+card(null);
+tickEvents(0);
+requestAnimationFrame(frame);
+window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };
