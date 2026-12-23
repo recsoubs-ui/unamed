@@ -1,4 +1,4 @@
-// Serveur du jeu : sert la page (Vite en dev, dossier dist en prod) + pont chat YouTube en SSE.
+// Serveur du jeu : sert la page (Vite en dev, dossier dist en prod) + pont chat YouTube.
 //   npm run dev    -> http://localhost:5181 (rechargement à chaud)
 //   npm start      -> build puis http://localhost:5181
 import http from 'node:http';
@@ -6,7 +6,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { YouTubeLiveChat } from './youtube.mjs';
+import { YouTubeLiveChat, parseVideoId } from './youtube.mjs';
 import { MockLiveChat } from './mockChat.mjs';
 
 const ChatSource = process.env.YT_MOCK ? MockLiveChat : YouTubeLiveChat;
@@ -15,57 +15,57 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 5181;
 const DEV = process.argv.includes('--dev');
 
-// --- Pont YouTube : une connexion par source, partagée entre les onglets ---
-const MAX_LIVES = 10;
-const chats = new Map(); // source -> { chat, clients:Set, last }
+// --- Pont YouTube : un lecteur par live, partagé entre les onglets ---
+// La page demande les nouveaux messages toutes les 2 s. Une connexion ouverte en continu casse trop
+// souvent sur téléphone (réseau mobile, changement d'application).
+const MAX_LIVES = 10; // en ligne, n'importe qui peut ouvrir la page
+const KEEP = 500; // messages gardés pour une page qui revient après une coupure
+const IDLE = 120000; // sans page à l'écoute, on arrête de lire le chat
+const chats = new Map(); // live -> { chat, status, log, count, asked }
 
 function getChat(source) {
-  let c = chats.get(source);
+  const key = parseVideoId(source) || source;
+  let c = chats.get(key);
   if (!c) {
+    if (chats.size >= MAX_LIVES) return null;
     const chat = new ChatSource(source);
-    c = { chat, clients: new Set(), last: null };
-    chat.on('message', (m) => broadcast(c, 'message', m));
+    c = { chat, status: { state: 'connecting', info: 'Connexion au live…' }, log: [], count: 0, asked: 0 };
+    chat.on('message', ({ name, text }) => {
+      c.log.push({ n: ++c.count, name, text });
+      if (c.log.length > KEEP) c.log.shift();
+    });
     chat.on('status', (s) => {
-      c.last = s;
-      broadcast(c, 'status', s);
+      c.status = { state: s.state, info: s.info };
       console.log(`[youtube] ${s.state} ${s.info || ''}`);
     });
+    chats.set(key, c);
     chat.start();
-    chats.set(source, c);
   }
+  c.asked = Date.now();
   return c;
 }
-
-function broadcast(c, event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of c.clients) res.write(payload);
-}
-
-function handleEvents(req, res, url) {
-  const source = (url.searchParams.get('source') || '').trim();
-  if (!source) {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-    return res.end('Paramètre "source" manquant');
+setInterval(() => {
+  for (const [key, c] of chats) {
+    if (Date.now() - c.asked < IDLE) continue;
+    c.chat.stop();
+    chats.delete(key);
   }
-  // En ligne, n'importe qui peut ouvrir la page : on limite le nombre de lives suivis à la fois
-  if (!chats.has(source) && chats.size >= MAX_LIVES) return res.writeHead(503).end();
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
-  res.write('retry: 3000\n\n');
+}, 30000).unref();
+
+function json(res, code, data) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+/** Nouveaux messages après le numéro `after` ; sans numéro, seulement ceux à venir. */
+function handleMessages(res, url) {
+  const source = (url.searchParams.get('source') || '').trim().slice(0, 300);
+  if (!source) return json(res, 400, { error: 'Lien manquant' });
   const c = getChat(source);
-  c.clients.add(res);
-  if (c.last) res.write(`event: status\ndata: ${JSON.stringify(c.last)}\n\n`);
-  const ping = setInterval(() => res.write(': ping\n\n'), 15000);
-  req.on('close', () => {
-    clearInterval(ping);
-    c.clients.delete(res);
-    // Coupe la lecture du chat 60 s après le départ du dernier onglet.
-    setTimeout(() => {
-      if (c.clients.size === 0 && chats.get(source) === c) {
-        c.chat.stop();
-        chats.delete(source);
-      }
-    }, 60000);
-  });
+  if (!c) return json(res, 503, { error: 'Trop de lives en même temps, réessaie plus tard.' });
+  const asked = url.searchParams.get('after');
+  // Serveur redémarré : son compteur est reparti de zéro
+  const after = asked === null ? c.count : Number(asked) > c.count ? 0 : Number(asked) || 0;
+  json(res, 200, { status: c.status, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ name, text }) => ({ name, text })) });
 }
 
 // --- Fichiers statiques (prod) ---
@@ -89,15 +89,21 @@ if (!DEV && !fs.existsSync(path.join(root, 'dist', 'index.html'))) {
   process.exit(1);
 }
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  if (url.pathname === '/api/youtube/events') return handleEvents(req, res, url);
-  if (url.pathname === '/api/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, youtube: [...chats.values()].map((c) => c.last) }));
-  }
+function route(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/youtube/messages') return handleMessages(res, url);
+  if (url.pathname === '/api/health') return json(res, 200, { ok: true });
   if (vite) return vite.middlewares(req, res);
   return serveStatic(req, res, url);
+}
+const server = http.createServer((req, res) => {
+  try {
+    route(req, res);
+  } catch {
+    // Adresse mal formée (robots) : ne doit pas arrêter le serveur pendant un live
+    if (!res.headersSent) res.writeHead(400);
+    res.end();
+  }
 });
 if (DEV) {
   const { createServer } = await import('vite');

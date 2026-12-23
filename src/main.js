@@ -501,9 +501,7 @@ function frame(now) {
 
 // --- Réglages et chat ---
 let started = false;
-let events = null;
 let demoTimer = null;
-let keepAlive = null;
 let live = false; // vrai chat branché
 function onStatus({ state, info }) {
   const was = live;
@@ -514,20 +512,37 @@ function onStatus({ state, info }) {
   $('gear').classList.toggle('bad', bad); // engrenage rouge : le chat est coupé
   if (live && !was) $('panel').close();
 }
-function connect(source) {
-  events?.close();
-  events = null;
+let link = 0; // change à chaque nouveau lien : l'ancienne lecture s'arrête
+async function connect(source) {
+  const mine = ++link;
   live = false;
   onStatus({ state: 'idle' });
   if (!source) return;
   onStatus({ state: 'connecting', info: 'Connexion au live…' });
-  events = new EventSource(`api/youtube/events?source=${encodeURIComponent(source)}`);
-  events.addEventListener('message', (e) => e.data && onMessage(JSON.parse(e.data)));
-  events.addEventListener('status', (e) => onStatus(JSON.parse(e.data)));
-  // Un hébergeur gratuit s'endort sans visite : on lui fait signe pendant le live
-  clearInterval(keepAlive);
-  keepAlive = setInterval(() => fetch('api/health').catch(() => {}), 4 * 60 * 1000);
-  events.onerror = () => onStatus({ state: 'retry', info: 'Connexion au serveur perdue, nouvel essai…' });
+  let after = null;
+  let fails = 0;
+  while (mine === link) {
+    try {
+      const res = await fetch(`api/youtube/messages?${new URLSearchParams({ source, ...(after !== null && { after }) })}`, { cache: 'no-store', signal: timeout(15000) });
+      const data = await res.json().catch(() => ({}));
+      if (mine !== link) return;
+      if (!res.ok) throw new Error(data.error || 'Le serveur se réveille, encore un instant…');
+      fails = 0;
+      after = data.next;
+      onStatus(data.status);
+      data.messages.forEach(onMessage);
+    } catch (e) {
+      if (mine !== link) return;
+      // Une petite coupure ne se voit pas : on n'alerte qu'au troisième échec
+      if (++fails >= 3) onStatus({ state: 'retry', info: /réveille|Trop de/.test(e.message) ? e.message : 'Pas de réseau, nouvel essai…' });
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+function timeout(ms) {
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
 }
 function demo(on) {
   clearTimeout(demoTimer);
@@ -582,13 +597,14 @@ wake();
 
 try { $('source').value = localStorage.getItem('source') || ''; } catch { /* stockage bloqué */ }
 $('demo').checked = $('play').checked = !$('source').value;
-fetch('api/health').then((r) => r.ok && r.json()).then((j) => { if (!j?.ok) throw 0; }).catch(() => {
+fetch('api/health').then((r) => (r.ok ? r.json().catch(() => null) : null)).then((j) => {
+  if (j?.ok) return;
   // Page affichée dans claude.ai : YouTube y est bloqué, seule la démo est possible
   $('source').closest('label').hidden = true;
   $('source').value = '';
   $('demo').checked = $('play').checked = true;
-  setText($('status'), 'Page d’essai. Pour coller le lien de ton live, ouvre le jeu depuis ton Mac.');
-});
+  setText($('status'), 'Page d’essai. Pour coller le lien de ton live, ouvre demande-argent.onrender.com.');
+}, () => { /* réseau coupé un instant : on garde le champ du lien */ });
 
 refresh();
 portrait(null);
