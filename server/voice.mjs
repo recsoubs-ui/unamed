@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.join(here, '..', 'voix', 'vits-piper-fr_FR-upmc-medium');
-const MAX_WAITING = 8;
-const KEEP = 60;
+const MAX_WAITING = 3;
+const KEEP = 30;
 const cache = new Map(); // « voix|texte » -> Promise<Buffer | null>
 const waiting = new Map(); // id -> resolve
 let child = null;
@@ -25,10 +25,10 @@ function speaker() {
     waiting.delete(id);
   });
   child.on('error', (e) => console.error('[voix]', e.message));
-  child.on('exit', () => {
+  child.on('exit', (code) => {
     if (child !== mine) return;
     child = null;
-    crashes++;
+    if (code !== 0) crashes++;
     for (const resolve of waiting.values()) resolve(null);
     waiting.clear();
   });

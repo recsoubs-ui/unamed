@@ -10,6 +10,26 @@ const tts = new sherpa.OfflineTts({
   maxNumSentences: 1,
 });
 
+/** Coupe un long message en morceaux : la mémoire utilisée dépend du plus long (512 Mo en tout sur le serveur). */
+function pieces(text, max = 60) {
+  const out = [''];
+  for (const word of text.split(' ')) {
+    const last = out[out.length - 1];
+    if (last && (last.length + word.length >= max || (last.length > 25 && /[,.!?;:]$/.test(last)))) out.push(word);
+    else out[out.length - 1] = last ? `${last} ${word}` : word;
+  }
+  return out;
+}
+function say(text, sid) {
+  const parts = pieces(text).map((t) => tts.generate({ text: t, sid, speed: 1, enableExternalBuffer: false }));
+  const samples = new Float32Array(parts.reduce((n, p) => n + p.samples.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    samples.set(p.samples, at);
+    at += p.samples.length;
+  }
+  return { samples, sampleRate: parts[0].sampleRate };
+}
 function wav({ samples, sampleRate }) {
   const b = Buffer.alloc(44 + samples.length * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + samples.length * 2, 4); b.write('WAVEfmt ', 8);
@@ -24,12 +44,13 @@ function wav({ samples, sampleRate }) {
 process.on('message', ({ id, text, voice }) => {
   let audio = null;
   try {
-    const a = tts.generate({ text, sid: voice, speed: 1, enableExternalBuffer: false });
+    const a = say(text, voice);
     if (a.samples.length) audio = wav(a).toString('base64');
   } catch (e) {
     console.error('[voix]', e.message);
   }
-  process.send({ id, audio });
+  // Trop de mémoire prise : on repart à neuf plutôt que de faire tomber tout le serveur
+  process.send({ id, audio }, () => process.memoryUsage.rss() > 330e6 && process.exit(0));
 });
 process.on('disconnect', () => process.exit());
 process.send({ ready: true });

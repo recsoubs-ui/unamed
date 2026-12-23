@@ -148,7 +148,7 @@ function getReady(guest) {
 function lineUp() {
   game.waiting.slice(0, VISIBLE).forEach((g, i) => {
     g.person ||= spawn(g);
-    getReady(g);
+    if (i === 0) getReady(g); // une seule voix d'avance : le serveur gratuit est petit
     if (g.person.slot === i) return;
     g.person.slot = i;
     g.person.c.yaw = Math.PI / 2 - 0.5;
