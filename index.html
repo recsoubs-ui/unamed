@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+    <title>Demande de l'argent !</title>
+    <meta name="claude:search" content="Jeu 3D vertical pour live YouTube Short : un riche reçoit une file de visiteurs qui demandent de l'argent. Chaque message du chat devient un personnage qui donne son excuse, puis le riche accepte ou refuse. Style blocs colorés, décor de Noël, gains jusqu'au jackpot." />
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="view" aria-label="Simulation 3D"></canvas>
+      <div id="labels"></div>
+      <h1 id="title">DEMANDE DE L'ARGENT <b>!</b></h1>
+      <ul id="stats">
+        <li class="t">💰 <b id="total">0 €</b></li>
+        <li class="g"><b id="n-accept">0</b> oui</li>
+        <li class="r"><b id="n-refuse">0</b> non</li>
+        <li class="k"><b id="n-remark">0</b> malpolis</li>
+        <li class="o"><b id="n-wait">0</b> en file</li>
+      </ul>
+      <div id="bubble" hidden><small></small><span></span></div>
+      <strong id="stamp" hidden></strong>
+      <p id="cta">ÉCRIS TON <em>EXCUSE</em> DANS LE CHAT !</p>
+      <p id="santa" class="pill blue"></p>
+      <section id="card">
+        <header>DEMANDE D'ARGENT<span id="card-n"></span></header>
+        <div>
+          <canvas id="portrait" width="160" height="160"></canvas>
+          <dl>
+            <dt>NOM</dt>
+            <dd id="card-name">En attente…</dd>
+            <dt>EXCUSE</dt>
+            <dd id="card-text">Écris dans le chat pour passer !</dd>
+          </dl>
+        </div>
+      </section>
+      <p id="nexts" hidden>PROCHAINS <span></span><span></span><b></b></p>
+      <div id="zones" hidden><i>Chaîne et bouton S'abonner</i><i>Boutons</i><i>Chat YouTube</i></div>
+      <p id="streak" hidden></p>
+      <div id="win" hidden><i></i><small></small><b></b></div>
+      <p id="event" hidden></p>
+      <canvas id="fx"></canvas>
+      <div id="flash"></div>
+    </main>
+
+    <form id="chatbar" hidden>
+      <input id="say" maxlength="140" placeholder="Écris ton excuse…" aria-label="Ton message" autocomplete="off" enterkeyhint="send" />
+      <button type="submit" aria-label="Envoyer">➤</button>
+    </form>
+    <button id="gear" aria-label="Réglages">⚙︎</button>
+    <dialog id="panel">
+      <form id="setup">
+        <h2>Demande de l'argent !</h2>
+        <label class="yt">Colle le lien de ton live YouTube
+          <input id="source" placeholder="https://youtube.com/live/…" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </label>
+        <p id="status" role="status"></p>
+        <button type="submit">Lancer</button>
+        <details>
+          <summary>Options</summary>
+          <label class="check"><input id="demo" type="checkbox" checked /> Faux spectateurs (démo)</label>
+          <label class="check"><input id="play" type="checkbox" checked /> Barre pour écrire moi-même</label>
+          <label class="check"><input id="showzones" type="checkbox" /> Montrer les zones cachées par YouTube</label>
+        </details>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

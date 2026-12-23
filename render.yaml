@@ -1,0 +1,10 @@
+# Mise en ligne gratuite sur Render : la page et la lecture du chat YouTube, sans ordinateur.
+services:
+  - type: web
+    name: demande-argent
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: node server/server.mjs
+    healthCheckPath: /api/health
