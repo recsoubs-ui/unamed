@@ -1,8 +1,7 @@
 // Voitures décapotables : carrosserie, conducteur, conduite, et les effets de départ.
 import * as THREE from 'three';
-import { Character, box, ball, cone, ring, ICE, GLASS } from '../character.js';
+import { Character, randomLook, box, ball, cone, ring, ICE, GLASS } from '../character.js';
 import { canvasPlane, font, mergeByMaterial } from '../scene.js';
-import { guestLook } from './heroes.js';
 
 const COLORS = [0x3ec46d, 0xff8a3d, 0xa35bff, 0x3d8bfd, 0xff5a5f, 0xffb400, 0xff7ac6, 0x24c6c8, 0xf4f1e8];
 const DARK = 0x23252b;
@@ -62,7 +61,7 @@ export const curve = (points) => new THREE.CatmullRomCurve3(points.map(([x, z]) 
 
 let lastColor = -1;
 export class Car {
-  constructor({ look = guestLook(), kind = 'guest', color = null } = {}) {
+  constructor({ look = randomLook(), kind = 'guest', color = null } = {}) {
     if (color === null) color = COLORS[(lastColor = (lastColor + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length)];
     this.root = new THREE.Group();
     this.rig = new THREE.Group();
@@ -157,18 +156,6 @@ export class Car {
         this.flames.push(f);
       }
     }
-  }
-  /** Bouquet de ballons accroché à la voiture. */
-  addBalloons() {
-    const g = (this.balloons = new THREE.Group());
-    [[-0.9, 4.3, 0.2, 0xff4d6d], [0, 4.9, -0.2, 0xffd43b], [0.9, 4.35, 0.1, 0x4dabf7], [-0.45, 5.4, 0.3, 0x69db7c], [0.5, 5.5, -0.1, 0xcc5de8]].forEach(([x, y, z, color]) => {
-      ball(g, 0.55, color, x, y, z, { roughness: 0.25 }).scale.y = 1.15;
-      const rope = new THREE.Vector3(x, y - 0.6, z).sub(new THREE.Vector3(0, 1.4, 0));
-      const r = cone(g, 0.015, 0.015, 1, 0xffffff, rope.x / 2, 1.4 + rope.y / 2, rope.z / 2);
-      r.scale.y = rope.length();
-      r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rope.normalize());
-    });
-    this.rig.add(g);
   }
   /** Cage de la police : elle tombe du ciel puis remonte avec la voiture. */
   addCage() {

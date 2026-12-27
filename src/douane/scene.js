@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Character, box, ball, cone, mat } from '../character.js';
 import { Stage3D, canvasPlane, font, mergeByMaterial, gift } from '../scene.js';
-import { ALIEN, inUniform } from './heroes.js';
+import { ALIEN } from './alien.js';
 
 const NAVY = 0x1b2a6b;
 const YELLOW = 0xffc83d;
@@ -65,13 +65,15 @@ export class World extends Stage3D {
     this._wave();
     this._ufo();
     this._party();
-    this._studio();
 
     this.guard = new Character({ skin: '#c68642', shirt: '#1f2f7a', pants: '#14204f', shoes: '#0b0b0b' }, { kind: 'cop' });
     this.santa = new Character({ skin: '#f0c49a', shirt: '#d11a2a', pants: '#b01424', shoes: '#141414' }, { scale: 1, kind: 'santa' });
     this.alien = new Character(ALIEN);
-    this.deputy = null; // spectateur devenu douanier
-    for (const c of [this.guard, this.santa, this.alien]) this._post(c);
+    for (const c of [this.guard, this.santa, this.alien]) {
+      c.root.position.set(2.48, 0.42, -0.15);
+      c.yaw = c.root.rotation.y = -0.75;
+      this.scene.add(c.root);
+    }
     // Décorations de Noël, visibles quand le Père Noël tient la cabine
     this.xmas = new THREE.Group();
     gift(this.xmas, 0.5, 0xd11a2a, 0xffd43b, 1.72, 0, 1.55);
@@ -81,24 +83,13 @@ export class World extends Stage3D {
     this.chief = null;
     this.setMode(null);
   }
-  _post(c) {
-    c.root.position.set(2.48, 0.42, -0.15);
-    c.yaw = c.root.rotation.y = -0.75;
-    this.scene.add(c.root);
-  }
   get officer() {
-    return { santa: this.santa, alien: this.alien, deputy: this.deputy }[this.mode] || this.guard;
+    return { santa: this.santa, alien: this.alien }[this.mode] || this.guard;
   }
-  /** Un spectateur prend la place du douanier, en uniforme. */
-  setDeputy(look) {
-    if (this.deputy) this.scene.remove(this.deputy.root);
-    this.deputy = new Character(inUniform(look));
-    this._post(this.deputy);
-  }
-  /** null | 'santa' | 'alien' | 'deputy' | 'disco' | 'open' : change le douanier et la lumière ; « open » laisse la barrière levée. */
+  /** null | 'santa' | 'alien' | 'disco' | 'open' : change le douanier et la lumière ; « open » laisse la barrière levée. */
   setMode(mode) {
     this.mode = mode;
-    for (const c of [this.guard, this.santa, this.alien, this.deputy]) if (c) c.root.visible = c === this.officer;
+    for (const c of [this.guard, this.santa, this.alien]) c.root.visible = c === this.officer;
     this.xmas.visible = mode === 'santa';
     this.keepOpen = mode === 'open';
     this.ufo.visible = mode === 'alien';
@@ -307,34 +298,6 @@ export class World extends Stage3D {
       return pivot;
     });
     this.scene.add(g);
-  }
-  /** Petit studio à part : la photo de la carte montre le vrai visage 3D du conducteur. */
-  _studio() {
-    this.studio = new THREE.Scene();
-    this.studio.background = new THREE.Color(0xc5e3ff);
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(-1.5, 2, 4);
-    this.studio.add(new THREE.HemisphereLight(0xffffff, 0xb9c6d8, 1.7), key);
-    this.lens = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
-    this.lens.position.set(0.5, 2.1, 4);
-    this.lens.lookAt(0, 1.98, 0);
-  }
-  portrait(canvas, look) {
-    const { renderer: r } = this;
-    const c = new Character({ ...look, bag: null });
-    this.studio.add(c.root);
-    const size = r.getDrawingBufferSize(new THREE.Vector2());
-    const side = Math.min(canvas.width, size.x, size.y);
-    const k = side / r.getPixelRatio();
-    r.setViewport(0, 0, k, k);
-    r.setScissor(0, 0, k, k);
-    r.setScissorTest(true);
-    r.render(this.studio, this.lens);
-    canvas.getContext('2d').drawImage(r.domElement, 0, size.y - side, side, side, 0, 0, canvas.width, canvas.height);
-    r.setScissorTest(false);
-    r.setViewport(0, 0, size.x / r.getPixelRatio(), size.y / r.getPixelRatio());
-    this.studio.remove(c.root);
-    r.render(this.scene, this.camera); // l'image du jeu reprend sa place avant d'être affichée
   }
 
   update(dt, time, beat) {

@@ -274,9 +274,9 @@ export function dance(id = 'dance') {
 }
 
 // --- Voix des spectateurs ---
-/** Timbre au hasard pour chaque visiteur : une troupe (femme, homme ou créature) et une hauteur de voix. */
-export function guestVoice(woman, odd = false) {
-  const cast = CASTS.filter((c) => (odd ? c.odd : c.woman === woman && !c.odd));
+/** Timbre au hasard pour chaque visiteur : une troupe (femme ou homme) et une hauteur de voix. */
+export function guestVoice(woman) {
+  const cast = CASTS.filter((c) => c.woman === woman);
   return { cast: cast[Math.floor(Math.random() * cast.length)], rate: 0.93 + Math.random() * 0.2, pitch: 1 + Math.random() * 0.6 };
 }
 let natural = false;

@@ -83,22 +83,22 @@ export function theme(text) {
 }
 export const isSmuggling = (s) => SMUGGLING.test(norm(s));
 
-/** Chance de passer : la politesse et une vraie raison comptent le plus ; `bonus` récompense les fidèles du live. */
-export function chance(text, mode = null, bonus = 0) {
+/** Chance de passer : la politesse et une vraie raison comptent le plus. */
+export function chance(text, mode = null) {
   const t = norm(text);
   let p = t.trim().length < 4 ? 0.05 : 0.25;
   if (POLITE.test(t)) p += 0.25;
   if (!['Poli', null].includes(theme(text))) p += 0.3;
   if (mode === 'santa' || mode === 'disco') p += 0.15;
-  return Math.min(p + bonus, 0.92);
+  return Math.min(p, 0.9);
 }
 /** « accept », « refuse » ou « jail ». Un Super Chat ou la frontière ouverte font passer d'office, sauf insulte. */
-export function judge(text, mode = null, rand = Math.random, vip = false, bonus = 0) {
+export function judge(text, mode = null, rand = Math.random, vip = false) {
   if (isRude(text)) return 'jail';
   if (vip || mode === 'open') return 'accept';
   if (isSmuggling(text)) return 'jail';
   if (mode === 'disco' && danceOf(text)) return 'accept';
-  return rand() < chance(text, mode, bonus) ? 'accept' : 'refuse';
+  return rand() < chance(text, mode) ? 'accept' : 'refuse';
 }
 
 /** Super Chat : 1 = coupe-file, 2 = tsunami (dès 5), 3 = chef de la douane (dès 10). */
@@ -145,34 +145,23 @@ export class Border extends Game {
     super();
     this.stats = { accept: 0, refuse: 0, jail: 0 };
   }
-  /** Un message = une voiture. Un Super Chat passe devant ceux qui n'ont rien payé, `first` devant tout le monde. */
-  add(name, text, paid = null, first = false) {
+  /** Un message = une voiture. Un Super Chat passe devant ceux qui n'ont rien payé. */
+  add(name, text, paid = null) {
     const level = giftLevel(paid);
     const guest = super.add(name, text || (level ? 'Super Chat !' : ''));
     if (!guest) return null;
     guest.level = level;
-    guest.first = first;
-    if (first) this.waiting.unshift(this.waiting.pop());
-    else if (level) {
+    if (level) {
       this.waiting.pop();
-      const at = this.waiting.findIndex((g) => !g.level && !g.first);
+      const at = this.waiting.findIndex((g) => !g.level);
       this.waiting.splice(at < 0 ? this.waiting.length : at, 0, guest);
     }
     return guest;
   }
-  /** guest.forced : décision déjà prise par le chat ou par le spectateur douanier. */
   decide(guest, mode, rand) {
-    const verdict = guest.forced || judge(guest.raw, mode, rand, guest.level > 0 || guest.first, guest.bonus);
+    const verdict = judge(guest.raw, mode, rand, guest.level > 0);
     this.stats[verdict]++;
     this.streak = verdict === 'accept' ? this.streak + 1 : 0;
     return verdict;
   }
-}
-
-// --- La ville grandit avec le nombre d'habitants ---
-const TOWNS = [[0, 'HAMEAU'], [25, 'VILLAGE'], [60, 'BOURG'], [120, 'VILLE'], [250, 'GRANDE VILLE'], [500, 'MÉTROPOLE'], [1000, 'CAPITALE'], [2000, 'MÉGAPOLE'], [5000, 'PAYS'], [10000, 'PLANÈTE']];
-/** Nom de la ville, son niveau, et le nombre d'habitants du palier suivant (null au dernier). */
-export function town(people) {
-  const level = TOWNS.filter(([n]) => people >= n).length - 1;
-  return { level, name: TOWNS[level][1], from: TOWNS[level][0], next: TOWNS[level + 1]?.[0] ?? null };
 }

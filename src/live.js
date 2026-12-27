@@ -4,10 +4,10 @@ import { unlock, resume, useNatural } from './audio.js';
 
 /**
  * run : lance la partie ; onMessage : reçoit chaque message ; waiting : longueur de la file ;
- * demo : invente un message ; onStart : prévenu du live choisi ; api : chemin vers la racine du site.
+ * demo : invente un message ; api : chemin vers la racine du site.
  */
-export function setupLive({ run, onMessage, waiting, demo: invent, onStart = () => {}, api = '' }) {
-  const state = { started: false, source: '' };
+export function setupLive({ run, onMessage, waiting, demo: invent, api = '' }) {
+  const state = { started: false };
   let demoTimer = null;
   let live = false; // vrai chat branché
   function onStatus({ state: s, info }) {
@@ -64,11 +64,10 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onStart = () 
       setText($('setup').querySelector('button'), 'Appliquer');
       run();
     }
-    const source = (state.source = $('source').value.trim());
+    const source = $('source').value.trim();
     try { localStorage.setItem('source', source); } catch { /* stockage bloqué */ }
     $('zones').hidden = !$('showzones').checked;
     $('chatbar').hidden = !$('play').checked;
-    onStart(source);
     connect(source);
     demo($('demo').checked);
   }

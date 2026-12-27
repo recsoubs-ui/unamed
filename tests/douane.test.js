@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Border, DEMO_REASONS, chance, giftLevel, greetLine, isSmuggling, judge, replyLine, theme, town } from '../src/douane/game.js';
+import { Border, DEMO_REASONS, chance, giftLevel, greetLine, isSmuggling, judge, replyLine, theme } from '../src/douane/game.js';
 import { VOICE, CASTS, clips, variant } from '../src/douane/lines.js';
 import { echo, reply, THEMED } from '../src/douane/replies.js';
 
@@ -23,7 +23,7 @@ test('thèmes : chaque réponse a sa réplique enregistrée', () => {
   assert.equal(theme('je pars en vacances'), 'Vacances');
   assert.equal(theme('je livre un colis'), 'Travail');
   assert.equal(theme('67'), 'Danse');
-  for (const r of [...DEMO_REASONS, 'mon chien', 'mon sapin', 'je suis malade', 'merci']) for (const v of ['accept', 'refuse', 'jail']) for (const m of [null, 'santa', 'open', 'alien', 'disco', 'deputy']) {
+  for (const r of [...DEMO_REASONS, 'mon chien', 'mon sapin', 'je suis malade', 'merci']) for (const v of ['accept', 'refuse', 'jail']) for (const m of [null, 'santa', 'open', 'alien', 'disco']) {
     const id = replyLine(v, r, m, () => 0.1);
     assert.ok(VOICE[id], `${id} pour « ${r} »`);
   }
@@ -51,34 +51,12 @@ test('Super Chat : passe devant, dans l’ordre des paiements, et entre d’offi
   assert.equal(g.decide(g.next(), null, () => 0.99), 'accept');
   assert.equal(g.add('E', '   '), null);
 });
-test('le mot secret passe devant tout le monde, même les Super Chats', () => {
-  const g = new Border();
-  g.add('A', 'un');
-  g.add('B', 'deux', '10,00 €');
-  g.add('C', 'chut', null, true);
-  g.add('D', 'trois', '2,00 €');
-  assert.deepEqual(g.waiting.map((w) => w.name), ['@C', '@B', '@D', '@A']);
-  assert.equal(g.decide(g.next(), null, () => 0.99), 'accept');
-});
-test('le vote du chat ou le spectateur douanier décide', () => {
-  const g = new Border();
-  for (const forced of ['accept', 'refuse']) assert.equal(g.decide({ raw: 'bonjour', level: 0, forced }, null, () => 0.5), forced);
-  assert.equal(g.stats.accept, 1);
-});
-test('les fidèles ont plus de chances, une danse suffit en soirée disco', () => {
-  assert.ok(chance('yo', null, 0.3) > chance('yo') + 0.29);
-  assert.equal(judge('67', 'disco', () => 0.99), 'accept');
-});
+test('une danse suffit en soirée disco', () => assert.equal(judge('67', 'disco', () => 0.99), 'accept'));
 test('le douanier a un salut et des phrases variées dans chaque mode', () => {
-  for (const m of [null, 'santa', 'open', 'alien', 'disco', 'deputy']) for (let i = 0; i < 40; i++) assert.ok(VOICE[greetLine(m, 50)], m);
+  for (const m of [null, 'santa', 'open', 'alien', 'disco']) for (let i = 0; i < 40; i++) assert.ok(VOICE[greetLine(m, 50)], m);
   assert.equal(variant('dxIce', () => 0), 'dxIce2');
   assert.equal(variant('dxIce', () => 0.9), 'dxIce');
   assert.equal(variant('dg1', () => 0), 'dg1'); // et non « dg12 »
-});
-test('la ville grandit par paliers', () => {
-  assert.deepEqual(town(0), { level: 0, name: 'HAMEAU', from: 0, next: 25 });
-  assert.equal(town(25).name, 'VILLAGE');
-  assert.equal(town(1e6).next, null);
 });
 test('le douanier reprend la raison du conducteur', () => {
   const cases = [

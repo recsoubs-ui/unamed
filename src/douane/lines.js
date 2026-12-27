@@ -32,8 +32,6 @@ const ONCE = {
   dxRocket2: 'Trois, deux, un, décollage !',
   dxSpin2: 'Accrochez votre ceinture, ça va tourner !',
   dxStamp2: 'Attention la tête !',
-  dxBalloon: 'Bon vent ! Et bon vol !',
-  dxBalloon2: 'Vous manquez d’air ? En voilà !',
   dxUfo: 'Soucoupe, emportez-le !',
   dyJeu: 'Un joueur ! Passez au niveau suivant.',
   dyEcole: 'Filez en classe, vous êtes en retard !',
@@ -43,15 +41,6 @@ const ONCE = {
   dyFete: 'La fête ? J’arrive après mon service !',
   dySport: 'Allez, marquez un but pour moi !',
   dyAmour: 'L’amour ! J’en ai la larme à l’œil.',
-  dvAsk: 'Je n’arrive pas à décider. Le chat, aidez-moi !',
-  dvAsk2: 'Alors, le chat ? Il passe, oui ou non ?',
-  dvYes: 'Le chat a dit oui ! Passez !',
-  dvNo: 'Le chat a dit non ! Dehors !',
-  dvTie: 'Personne ne répond ? Bon, c’est moi qui décide.',
-  ddAsk: 'Alors, chef ? Oui ou non ?',
-  deDeputy: 'Un nouveau douanier prend ma place !',
-  deDeputyEnd: 'Je reprends mon poste. Au suivant !',
-  deSecret: 'Le mot secret… Passez devant tout le monde !',
   daHello: 'Bip bip ! Terriens, montrez vos papiers !',
   daGreet1: 'Raison de la visite sur ma planète ?',
   daGreet2: 'Votre voiture vole, au moins ?',
@@ -64,8 +53,6 @@ const ONCE = {
   deMega2: 'Je n’ai jamais vu une vague pareille !',
   deDisco: 'C’est l’heure de danser ! Musique !',
   deSheep: 'Des moutons sur ma route ! Comptez-les !',
-  deSheepWin: 'Bravo ! Bien compté !',
-  deLevel: 'La ville grandit ! Champagne !',
 };
 export const VOICE = {
   dg1: "Papiers, s'il vous plaît !",
@@ -120,8 +107,8 @@ export const clips = (id) => (id in ONCE ? [1] : [1, 2]).map((n) => `voice/${id}
 /** « dxIce » ou « dxIce2 », au hasard. */
 export const variant = (id, rand = Math.random) => (/\D$/.test(id) && `${id}2` in VOICE && rand() < 0.5 ? `${id}2` : id);
 
-const cast = (woman, happy, sad, odd = false) => ({ woman, odd, happy: happy.map(([id, text]) => ({ id, text })), sad: sad.map(([id, text]) => ({ id, text })) });
-// Mêmes comédiens que l'autre jeu, sans les phrases qui parlent d'argent, puis trois nouveaux ; `odd` : voix des créatures
+const cast = (woman, happy, sad) => ({ woman, happy: happy.map(([id, text]) => ({ id, text })), sad: sad.map(([id, text]) => ({ id, text })) });
+// Mêmes comédiens que l'autre jeu, sans les phrases qui parlent d'argent, puis trois nouveaux
 export const CASTS = [
   ...ALL.map((c) => ({ ...c, sad: c.sad.filter((r) => !/Radin|€/.test(r.text)) })),
   cast(false, [
@@ -156,5 +143,5 @@ export const CASTS = [
     ['m4n2', 'Douanier méchant !'],
     ['m4n3', 'Mais, pourquoi moi ?'],
     ['m4n4', 'Encore raté…'],
-  ], true),
+  ]),
 ];
