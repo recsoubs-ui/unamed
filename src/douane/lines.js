@@ -1,6 +1,72 @@
-// Répliques du douanier. Chaque entrée a deux prises : public/voice/<id>-1.mp3 et <id>-2.mp3.
+// Répliques du douanier. Fichiers son : public/voice/<id>-1.mp3, plus <id>-2.mp3 pour celles qui ont deux prises.
+// « dpRude2 » est une autre façon de dire « dpRude » : variant() choisit entre les deux.
 import { CASTS as ALL, VOICE as RICH } from '../lines.js';
 
+const ONCE = {
+  dg9: 'Stop ! On ne passe pas comme ça.',
+  dg10: 'Tiens, encore une voiture. Et vous, c’est pour quoi ?',
+  dg11: 'Vous avez dix secondes pour me convaincre.',
+  dg12: 'Baissez la vitre et souriez !',
+  dg13: 'Je n’ai pas encore pris mon café. Parlez.',
+  dg14: 'Qu’est-ce que vous cachez dans le coffre ?',
+  dg15: 'Vous avez une tête à faire des bêtises.',
+  dg16: 'Jolie voiture. Elle est à vous ?',
+  dg17: 'Oh là là, quelle file ! Allez, je vous écoute.',
+  dg18: 'Au suivant ! Et que ça saute !',
+  dy6: 'Vous m’avez eu. Passez !',
+  dy7: 'Allez, ouste, avant que je change d’avis !',
+  dy8: 'Bienvenue chez nous ! Roulez doucement.',
+  dy9: 'Pour une fois que quelqu’un est honnête !',
+  dy10: 'Mon tampon vous adore. Entrez !',
+  dy11: 'C’est bon pour moi. Klaxonnez en passant !',
+  dn7: 'Non, non, et encore non !',
+  dn8: 'On me l’a déjà faite, celle-là.',
+  dn9: 'Retournez d’où vous venez !',
+  dn10: 'Ma grand-mère ment mieux que vous.',
+  dn11: 'Revenez avec une meilleure raison.',
+  dn12: 'Oups, mon tampon rouge est tombé tout seul !',
+  dpRude2: 'Oh ! Quel vilain mot ! En prison !',
+  dpContrebande2: 'Ouvrez le coffre ! Les menottes, vite !',
+  dxShrink2: 'Hop, format de poche !',
+  dxIce2: 'Un petit glaçon pour la route !',
+  dxRocket2: 'Trois, deux, un, décollage !',
+  dxSpin2: 'Accrochez votre ceinture, ça va tourner !',
+  dxStamp2: 'Attention la tête !',
+  dxBalloon: 'Bon vent ! Et bon vol !',
+  dxBalloon2: 'Vous manquez d’air ? En voilà !',
+  dxUfo: 'Soucoupe, emportez-le !',
+  dyJeu: 'Un joueur ! Passez au niveau suivant.',
+  dyEcole: 'Filez en classe, vous êtes en retard !',
+  dyArgent: 'Gardez votre argent, je suis incorruptible.',
+  dyStar: 'Une star ! Je peux avoir un autographe ?',
+  dyToilettes: 'Oh là, vite ! Au fond à gauche !',
+  dyFete: 'La fête ? J’arrive après mon service !',
+  dySport: 'Allez, marquez un but pour moi !',
+  dyAmour: 'L’amour ! J’en ai la larme à l’œil.',
+  dvAsk: 'Je n’arrive pas à décider. Le chat, aidez-moi !',
+  dvAsk2: 'Alors, le chat ? Il passe, oui ou non ?',
+  dvYes: 'Le chat a dit oui ! Passez !',
+  dvNo: 'Le chat a dit non ! Dehors !',
+  dvTie: 'Personne ne répond ? Bon, c’est moi qui décide.',
+  ddAsk: 'Alors, chef ? Oui ou non ?',
+  deDeputy: 'Un nouveau douanier prend ma place !',
+  deDeputyEnd: 'Je reprends mon poste. Au suivant !',
+  deSecret: 'Le mot secret… Passez devant tout le monde !',
+  daHello: 'Bip bip ! Terriens, montrez vos papiers !',
+  daGreet1: 'Raison de la visite sur ma planète ?',
+  daGreet2: 'Votre voiture vole, au moins ?',
+  daYes: 'Humain accepté. Bienvenue à bord !',
+  daYes2: 'Vous sentez bon le fromage. Passez !',
+  daNo: 'Humain refusé. Téléportation !',
+  daNo2: 'Votre cerveau est trop petit. Refusé !',
+  daBye: 'Je rentre sur ma planète. Bip bip !',
+  deMega: 'Tsunami géant ! Tout le monde passe !',
+  deMega2: 'Je n’ai jamais vu une vague pareille !',
+  deDisco: 'C’est l’heure de danser ! Musique !',
+  deSheep: 'Des moutons sur ma route ! Comptez-les !',
+  deSheepWin: 'Bravo ! Bien compté !',
+  deLevel: 'La ville grandit ! Champagne !',
+};
 export const VOICE = {
   dg1: "Papiers, s'il vous plaît !",
   dg2: 'Coupez le moteur. Je vous écoute.',
@@ -47,7 +113,48 @@ export const VOICE = {
   sHello: RICH.sHello,
   sYes: RICH.sYes,
   sNo: RICH.sNo,
+  ...ONCE,
 };
+/** Fichiers son d'une réplique. */
+export const clips = (id) => (id in ONCE ? [1] : [1, 2]).map((n) => `voice/${id}-${n}.mp3`);
+/** « dxIce » ou « dxIce2 », au hasard. */
+export const variant = (id, rand = Math.random) => (/\D$/.test(id) && `${id}2` in VOICE && rand() < 0.5 ? `${id}2` : id);
 
-// Mêmes comédiens que l'autre jeu, sans les phrases qui parlent d'argent
-export const CASTS = ALL.map((c) => ({ ...c, sad: c.sad.filter((r) => !/Radin|€/.test(r.text)) }));
+const cast = (woman, happy, sad, odd = false) => ({ woman, odd, happy: happy.map(([id, text]) => ({ id, text })), sad: sad.map(([id, text]) => ({ id, text })) });
+// Mêmes comédiens que l'autre jeu, sans les phrases qui parlent d'argent, puis trois nouveaux ; `odd` : voix des créatures
+export const CASTS = [
+  ...ALL.map((c) => ({ ...c, sad: c.sad.filter((r) => !/Radin|€/.test(r.text)) })),
+  cast(false, [
+    ['m3y1', 'Ouais ! J’suis passé !'],
+    ['m3y2', 'Il est trop gentil, lui !'],
+    ['m3y3', 'La ville est à moi !'],
+    ['m3y4', 'Klaxonnez, c’est la fête !'],
+  ], [
+    ['m3n1', 'Mais j’avais tout préparé…'],
+    ['m3n2', 'C’est un scandale !'],
+    ['m3n3', 'Je vais le dire à ma mère !'],
+    ['m3n4', 'Bon, je refais la queue…'],
+  ]),
+  cast(true, [
+    ['f3y1', 'Trop bien, je suis passée !'],
+    ['f3y2', 'Merci monsieur le douanier !'],
+    ['f3y3', 'J’y crois pas, ça a marché !'],
+    ['f3y4', 'Salut la file, à plus tard !'],
+  ], [
+    ['f3n1', 'Oh, c’est pas juste !'],
+    ['f3n2', 'Je reviendrai, vous verrez !'],
+    ['f3n3', 'Quoi ? Moi, refusée ?'],
+    ['f3n4', 'J’attendais depuis une heure…'],
+  ]),
+  cast(false, [
+    ['m4y1', 'Moi passer ! Moi content !'],
+    ['m4y2', 'Oh oui, oh oui, oh oui !'],
+    ['m4y3', 'Vive la douane !'],
+    ['m4y4', 'Bisous, monsieur casquette !'],
+  ], [
+    ['m4n1', 'Moi triste, très triste…'],
+    ['m4n2', 'Douanier méchant !'],
+    ['m4n3', 'Mais, pourquoi moi ?'],
+    ['m4n4', 'Encore raté…'],
+  ], true),
+];

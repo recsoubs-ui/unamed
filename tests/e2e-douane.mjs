@@ -50,7 +50,7 @@ try {
   check('« alo doudou » : danse et grand titre', (await text('#shout')) === 'ALLÔ\u00a0DOUDOU\u00a0!');
   await until(() => document.getElementById('ink').className === 'refuse');
   check('refusé : le conducteur est triste', await page.evaluate(() => window.game.front.car.driver.mood === 'sad'));
-  await until(() => /RÉTRÉCI|CONGELÉ|DÉCOLLAGE|TOUPIE|TAMPONNÉ/.test(document.getElementById('shout').textContent));
+  await until(() => /RÉTRÉCI|CONGELÉ|DÉCOLLAGE|TOUPIE|TAMPONNÉ|BON\u00a0VOL/.test(document.getElementById('shout').textContent));
   check('refusé : sa réponse reste affichée pendant l’effet', /Refusé !$/.test(await text('#talk')), `${await text('#shout')} / ${await text('#talk')}`);
 
   await until(() => /PRISON/.test(document.getElementById('shout').textContent));
@@ -61,13 +61,14 @@ try {
   await until(() => !window.game.front && ![...window.game.cars].some((p) => p.tag.textContent));
   check('les voitures parties sont retirées', true);
 
-  // Les cinq départs, un par un
-  for (const id of ['shrink', 'ice', 'rocket', 'spin', 'stamp']) {
+  // Les départs, un par un
+  for (const id of ['shrink', 'ice', 'rocket', 'spin', 'stamp', 'balloon', 'ufo']) {
     await page.evaluate((i) => { const { EXITS } = window.game; window.__e ||= { ...EXITS }; for (const k in EXITS) EXITS[k] = window.__e[i]; window.game.onMessage({ name: '@R', text: 'zut' }); }, id);
     await until(() => window.game.front);
     await until(() => !window.game.front && window.game.game.waiting.length === 0);
     check(`départ ${id} joué jusqu’au bout`, true);
   }
+  await page.evaluate(() => Object.assign(window.game.EXITS, window.__e));
   // Événements et Super Chat
   await page.evaluate(() => {
     for (const [name, t, paid] of [['@A', 'bonjour'], ['@B', 'coucou'], ['@C', 'salut'], ['@Riche', 'youpi', '10,00 €']]) window.game.onMessage({ name, text: t, paid });
@@ -79,8 +80,60 @@ try {
   await until(() => !window.game.world.wave.visible && window.game.game.waiting.length === 0);
   check('tsunami : toute la file est acceptée', Number(await text('#n-accept')) >= 4, await text('#n-accept'));
   await until(() => !window.game.front && !window.game.world.open);
-  for (const id of ['chase', 'open', 'santa']) {
-    await page.evaluate((i) => { window.__done = false; (i === 'chase' ? window.game.surprise(i) : window.game.startMode(i)).then(() => (window.__done = true)); }, id);
+  // Mot secret
+  const send = (name, t) => page.evaluate((n, x) => window.game.onMessage({ name: n, text: x }), name, t);
+  await send('@A', 'yo'); await send('@B', 'yo yo'); await send('@C', 'yo yo yo'); await send('@Malin', 'Sésame bonjour');
+  check('mot secret : devant tout le monde, jamais affiché', await page.evaluate(() => { const g = window.game.game.waiting.find((x) => x.name === '@Malin') || {}; return g.first && !/s[ée]same/i.test(g.text) && window.game.game.waiting.findIndex((x) => x.name === '@Malin') <= 0; }));
+  await until(() => !window.game.front && window.game.game.waiting.length === 0);
+  // Vote du chat
+  await page.evaluate(() => window.game.voteNow());
+  await send('@V', 'je ramène un truc');
+  await until(() => window.game.vote);
+  for (const [n, t] of [['@A', 'oui'], ['@B', 'OUIII'], ['@C', 'non'], ['@C', 'oui il passe']]) await send(n, t);
+  check('vote : une voix par personne, aucune voiture en plus', await page.evaluate(() => window.game.vote.yes === 3 && window.game.vote.no === 0 && window.game.game.waiting.length === 0));
+  await shot('4-vote');
+  await until(() => document.getElementById('ink').className === 'accept');
+  check('vote : le chat a décidé', /3 à 0/.test(await text('#talk')), await text('#talk'));
+  await send('@Lent', 'oui');
+  check('un vote en retard ne devient pas une voiture', await page.evaluate(() => window.game.game.waiting.length === 0));
+  await until(() => !window.game.front && document.getElementById('vote').hidden);
+  // Un spectateur devient douanier et décide
+  await send('@Chef', 'yo'); await send('@Suivant', 'yo');
+  await until(() => window.game.game.waiting.length === 1);
+  await page.evaluate(() => { window.__done = false; window.game.startMode('deputy').then(() => (window.__done = true)); });
+  await until(() => window.__done);
+  check('un spectateur de la file tient la cabine', await page.evaluate(() => window.game.world.officer === window.game.world.deputy && window.game.deputy.name === '@Suivant' && window.game.game.waiting.length === 0));
+  await until(() => !window.game.front);
+  await send('@Test', 'je ramène un truc');
+  await until(() => /À TOI DE DÉCIDER/.test(document.getElementById('vote').textContent) && !document.getElementById('vote').hidden);
+  await shot('5-douanier');
+  await send('@Suivant', 'oui');
+  await until(() => document.getElementById('ink').className === 'accept');
+  check('le spectateur douanier décide', true);
+  await until(() => !window.game.front);
+  await page.evaluate(() => window.game.endMode());
+  await until(() => window.game.mode === null && !window.game.deputy);
+  check('le douanier reprend son poste', await page.evaluate(() => window.game.world.officer === window.game.world.guard));
+  // Moutons
+  await page.evaluate(() => window.game.surprise('sheep'));
+  await send('@Compteur', String(await page.evaluate(() => window.game.quiz.n)));
+  check('moutons : bonne réponse, coupe-file', await page.evaluate(() => [window.game.front?.tag.textContent, window.game.game.waiting[0]?.name].some((n) => /@Compteur/.test(n || ''))));
+  await until(() => !window.game.front && window.game.game.waiting.length === 0);
+  // Classement
+  await send('@Compteur', '!moi');
+  check('!moi : temps sur le live', /@Compteur : \d+ min/.test(await text('#tip')), await text('#tip'));
+  // Tsunami géant à 300 personnes en attente
+  const before = await page.evaluate(() => { const n = window.game.game.stats.accept; for (let i = 0; i < 301; i++) window.game.onMessage({ name: `@Spectateur${i}`, text: 'bonjour' }); return n; });
+  await until(() => !document.getElementById('names').hidden);
+  check('tsunami géant : tous les pseudos défilent', (await page.$$eval('#names span', (e) => e.length)) >= 299);
+  await until(() => window.game.game.waiting.length === 0);
+  check('tsunami géant : toute la file passe', (await page.evaluate(() => window.game.game.stats.accept)) >= before + 300);
+  await until(() => window.game.mode === 'open' && document.getElementById('talk').hidden);
+  check('la ville grandit et ouvre la frontière', /GRANDE VILLE/.test(await text('#goal')), await text('#goal'));
+  await page.evaluate(() => window.game.endMode());
+  await until(() => window.game.mode === null && !window.game.front);
+  for (const id of ['chase', 'alien', 'disco', 'open', 'santa']) {
+    await page.evaluate((i) => { window.__done = false; window.game.surprise(i).then(() => (window.__done = true)); }, id);
     await until(() => window.__done);
     check(`événement ${id} joué jusqu’au bout`, true);
   }

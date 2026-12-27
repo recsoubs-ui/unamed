@@ -35,17 +35,30 @@ export async function unlock(rate = 1) {
   } catch { /* pas de synthèse vocale : le jeu reste lisible */ }
   // Sans enregistrements (page d'essai), inutile de demander tous les fichiers
   const lines = Object.keys(VOICE).flatMap((id) => clips(id).map((url) => [id, url]));
-  if (!(await loadTo(takes, ...lines.shift()))) return;
+  if (!(await keep(...lines.shift()))) return;
   for (const id of [...REAL, ...EXTRA]) loadTo(sounds, id, `sfx/${id}.mp3`);
-  for (const line of lines) loadTo(takes, ...line);
-  for (const cast of CASTS) for (const r of [...cast.happy, ...cast.sad]) loadTo(takes, r.id, `voice/${r.id}-1.mp3`);
+  for (const line of lines) keep(...line);
+  for (const cast of CASTS) for (const r of [...cast.happy, ...cast.sad]) keep(r.id, `voice/${r.id}-1.mp3`);
 }
 /** Après un appel ou un passage dans une autre application, l'iPhone laisse le son en pause. */
 export const resume = () => ctx?.state !== 'running' && ctx?.resume();
 
 const REAL = ['doudou', 'sixseven', 'dance', 'shrink', 'ice', 'rocket', 'spin', 'cash', 'cheer', 'crowd', 'aww', 'buzz', 'ding', 'steps', 'stamp', 'siren', 'fanfare', 'boom', 'whoosh'];
-const takes = {}; // id -> AudioBuffer[] : répliques enregistrées
+const takes = {}; // id -> ArrayBuffer[] : répliques enregistrées, décodées seulement au moment de les dire (mémoire du téléphone)
 const sounds = {}; // id -> AudioBuffer[] : bruitages enregistrés
+async function keep(id, url) {
+  try {
+    const res = await fetch(root + url);
+    if (!res.ok) return false;
+    const mp3 = await res.arrayBuffer();
+    (takes[id] ||= []).push(mp3);
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** Dit une réplique enregistrée ; la promesse donne sa durée en secondes. */
+const playTake = async (mp3, options) => playBuffer(await ctx.decodeAudioData(mp3.slice(0)), options);
 async function loadTo(store, id, url) {
   try {
     const res = await fetch(root + url);
@@ -59,7 +72,7 @@ async function loadTo(store, id, url) {
   }
 }
 /** Joue un extrait ; renvoie sa durée en secondes. */
-function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0 } = {}) {
+function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0, robot = false } = {}) {
   const src = ctx.createBufferSource();
   const g = ctx.createGain();
   const t = ctx.currentTime + at;
@@ -72,6 +85,18 @@ function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0 } = {}) {
     g.gain.linearRampToValueAtTime(0.0001, t + dur);
   }
   src.connect(g).connect(ctx.destination);
+  if (robot) {
+    // Voix d'extraterrestre : la voix tremble très vite, par-dessus une version normale plus faible
+    const buzz = ctx.createGain();
+    const lfo = ctx.createOscillator();
+    buzz.gain.value = 0;
+    lfo.frequency.value = 52;
+    g.gain.value = vol * 0.45;
+    src.connect(buzz).connect(ctx.destination);
+    lfo.connect(buzz.gain);
+    lfo.start(t);
+    lfo.stop(t + dur);
+  }
   src.start(t);
   if (max) src.stop(t + dur);
   return dur;
@@ -124,11 +149,11 @@ function under(promise, level = 0.35) {
 }
 export const musicState = () => ({ playing: !!tune, level: level(), full: tuneVol });
 
-/** Réplique enregistrée du riche, une des deux prises au hasard. */
-export const say = (id) => under(sayNow(id));
-function sayNow(id) {
-  const buf = takeOf(id);
-  return buf ? wait(playBuffer(buf, { vol: 1.15 })) : speak(VOICE[id], { pitch: 0.8 });
+/** Réplique enregistrée du personnage principal, une des prises au hasard ; options : rate, robot. */
+export const say = (id, options) => under(sayNow(id, options));
+async function sayNow(id, options) {
+  const mp3 = takeOf(id);
+  return mp3 ? wait(await playTake(mp3, { vol: 1.15, ...options })) : speak(VOICE[id], { pitch: 0.8 });
 }
 
 function tone(type, from, to, dur, vol, at = 0) {
@@ -249,9 +274,9 @@ export function dance(id = 'dance') {
 }
 
 // --- Voix des spectateurs ---
-/** Timbre au hasard pour chaque visiteur : une troupe (femme ou homme) et une hauteur de voix. */
-export function guestVoice(woman) {
-  const cast = CASTS.filter((c) => c.woman === woman);
+/** Timbre au hasard pour chaque visiteur : une troupe (femme, homme ou créature) et une hauteur de voix. */
+export function guestVoice(woman, odd = false) {
+  const cast = CASTS.filter((c) => (odd ? c.odd : c.woman === woman && !c.odd));
   return { cast: cast[Math.floor(Math.random() * cast.length)], rate: 0.93 + Math.random() * 0.2, pitch: 1 + Math.random() * 0.6 };
 }
 let natural = false;
@@ -276,8 +301,8 @@ async function guestSpeakNow(text, voice, prepared) {
 export function reaction({ cast }, happy) {
   const list = cast[happy ? 'happy' : 'sad'];
   const r = list[Math.floor(Math.random() * list.length)];
-  const buf = takeOf(r.id);
-  return buf ? { text: r.text, end: wait(playBuffer(buf)) } : null;
+  const mp3 = takeOf(r.id);
+  return mp3 ? { text: r.text, end: playTake(mp3).then(wait) } : null;
 }
 
 let current = null; // garde une référence : Chrome perd sinon l'événement onend

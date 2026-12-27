@@ -101,7 +101,7 @@ const faceMat = (mood) => cached(faces, mood, () => {
 });
 const faceGeo = new THREE.PlaneGeometry(0.52, 0.52);
 
-function hairdo(head, l) {
+export function hairdo(head, l) {
   const h = l.hair;
   if (l.style === 'cap') {
     box(head, 0.64, 0.2, 0.62, l.cap, 0, 0.6, 0);
@@ -166,9 +166,10 @@ function robberOutfit(c) {
   ball(c.armR, 0.3, 0x9c6b3a, 0, -0.85, 0.1);
   box(c.armR, 0.2, 0.14, 0.2, 0xffd43b, 0, -0.55, 0.1);
 }
-function copOutfit(c) {
+export function copOutfit(c, cap = true) {
   box(c.torso, 0.7, 0.1, 0.46, 0x111111, 0, 0.1, 0);
-  box(c.torso, 0.12, 0.14, 0.04, GOLD[0], 0.17, 0.58, 0.22, GOLD[1]);
+  box(c.torso, 0.12, 0.14, 0.06, GOLD[0], 0.17, 0.58, 0.22, GOLD[1]);
+  if (!cap) return;
   box(c.head, 0.66, 0.2, 0.66, 0x14245c, 0, 0.64, 0);
   box(c.head, 0.56, 0.05, 0.24, 0x0b0b0b, 0, 0.55, 0.38);
   box(c.head, 0.14, 0.12, 0.04, GOLD[0], 0, 0.65, 0.34, GOLD[1]);
@@ -218,6 +219,7 @@ export class Character {
     else if (kind === 'santa') santaOutfit(this);
     else if (kind === 'robber') robberOutfit(this);
     else if (kind === 'cop') copOutfit(this);
+    else if (look.outfit) look.outfit(this); // tenue propre à ce personnage
     else hairdo(this.head, look);
 
     this.base = kind === 'rich' || kind === 'santa' ? 'stern' : 'neutral';

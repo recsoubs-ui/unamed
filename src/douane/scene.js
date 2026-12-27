@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Character, box, ball, cone, mat } from '../character.js';
 import { Stage3D, canvasPlane, font, mergeByMaterial, gift } from '../scene.js';
+import { ALIEN, inUniform } from './heroes.js';
 
 const NAVY = 0x1b2a6b;
 const YELLOW = 0xffc83d;
@@ -15,6 +16,7 @@ const SHOTS = {
   officer: [0.98, 4.6, 11.8, 1.35, 0],
 };
 const FOV = 40;
+const UFO = [-2.4, 7.6, -13]; // place de la soucoupe dans le ciel
 
 const cube = new THREE.BoxGeometry(1, 1, 1);
 /** Bloc simple, sans arrondi : pour tout ce qui est plat ou loin. */
@@ -61,14 +63,15 @@ export class World extends Stage3D {
     this._barrier();
     this._bulbs();
     this._wave();
+    this._ufo();
+    this._party();
+    this._studio();
 
     this.guard = new Character({ skin: '#c68642', shirt: '#1f2f7a', pants: '#14204f', shoes: '#0b0b0b' }, { kind: 'cop' });
     this.santa = new Character({ skin: '#f0c49a', shirt: '#d11a2a', pants: '#b01424', shoes: '#141414' }, { scale: 1, kind: 'santa' });
-    for (const c of [this.guard, this.santa]) {
-      c.root.position.set(2.48, 0.42, -0.15);
-      c.yaw = c.root.rotation.y = -0.75;
-      this.scene.add(c.root);
-    }
+    this.alien = new Character(ALIEN);
+    this.deputy = null; // spectateur devenu douanier
+    for (const c of [this.guard, this.santa, this.alien]) this._post(c);
     // Décorations de Noël, visibles quand le Père Noël tient la cabine
     this.xmas = new THREE.Group();
     gift(this.xmas, 0.5, 0xd11a2a, 0xffd43b, 1.72, 0, 1.55);
@@ -78,15 +81,34 @@ export class World extends Stage3D {
     this.chief = null;
     this.setMode(null);
   }
-  get officer() {
-    return this.santa.root.visible ? this.santa : this.guard;
+  _post(c) {
+    c.root.position.set(2.48, 0.42, -0.15);
+    c.yaw = c.root.rotation.y = -0.75;
+    this.scene.add(c.root);
   }
-  /** null | 'santa' | 'open' : change le douanier, la lumière, et laisse la barrière levée. */
+  get officer() {
+    return { santa: this.santa, alien: this.alien, deputy: this.deputy }[this.mode] || this.guard;
+  }
+  /** Un spectateur prend la place du douanier, en uniforme. */
+  setDeputy(look) {
+    if (this.deputy) this.scene.remove(this.deputy.root);
+    this.deputy = new Character(inUniform(look));
+    this._post(this.deputy);
+  }
+  /** null | 'santa' | 'alien' | 'deputy' | 'disco' | 'open' : change le douanier et la lumière ; « open » laisse la barrière levée. */
   setMode(mode) {
-    this.santa.root.visible = this.xmas.visible = mode === 'santa';
-    this.guard.root.visible = mode !== 'santa';
+    this.mode = mode;
+    for (const c of [this.guard, this.santa, this.alien, this.deputy]) if (c) c.root.visible = c === this.officer;
+    this.xmas.visible = mode === 'santa';
     this.keepOpen = mode === 'open';
-    this.hemi.color.set(mode === 'open' ? 0xfff0b8 : 0xeaf4ff);
+    this.ufo.visible = mode === 'alien';
+    this.party.visible = mode === 'disco';
+    const [hemi, sun, sky, haze] = { open: [0xfff0b8, 2.3, 0xffffff, HAZE], alien: [0xc4ffd0, 1.7, 0x7fae9a, '#9fc4a0'], disco: [0x8f7bff, 0.5, 0x3a2f7a, '#3f3070'] }[mode] || [0xeaf4ff, 2.3, 0xffffff, HAZE];
+    this.hemi.color.set(hemi);
+    this.sun.intensity = sun;
+    this.sky.material.color.set(sky);
+    this.scene.fog.color.set(haze);
+    this.scene.background.set(mode === 'alien' ? '#3f7a72' : mode === 'disco' ? '#1b1640' : SKY);
   }
 
   _road() {
@@ -123,6 +145,7 @@ export class World extends Stage3D {
     }, 8);
     sky.material = new THREE.MeshBasicMaterial({ map: sky.material.map, fog: false });
     sky.receiveShadow = false;
+    this.sky = sky;
     // Immeubles colorés
     const PAINT = [0xff9f80, 0xffd36b, 0x8fd3f4, 0xc3a6ff, 0xff8fab, 0x9be7c4, 0xf4e3c1];
     for (let i = 0; i < 18; i++) {
@@ -256,9 +279,75 @@ export class World extends Stage3D {
     this.scene.add(g);
   }
 
+  /** Soucoupe volante : visible dans le ciel pendant l'invasion, elle descend chercher les refusés. */
+  _ufo() {
+    const g = (this.ufo = new THREE.Group());
+    const hull = ball(g, 1.6, 0x9aa6b8, 0, 0, 0, { metalness: 0.4, roughness: 0.35 });
+    hull.scale.y = 0.26;
+    ball(g, 0.75, 0x8ff7ff, 0, 0.3, 0, { transparent: true, opacity: 0.6, roughness: 0.05 });
+    ball(g, 0.3, 0x7ddb4f, 0, 0.45, 0);
+    for (let i = 0; i < 10; i++) ball(g, 0.13, [0xff4fd8, 0xffe066, 0x63ff8f][i % 3], Math.cos(i * 0.628) * 1.42, -0.05, Math.sin(i * 0.628) * 1.42, { emissive: [0xff2fc8, 0xffc93c, 0x30d060][i % 3], emissiveIntensity: 1 });
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 2, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0x8dff9a, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false }));
+    this.beam.position.y = -3.6;
+    this.beam.visible = false;
+    g.add(this.beam);
+    g.position.set(...UFO);
+    this.scene.add(g);
+  }
+  /** Faisceaux de couleur de la soirée disco. */
+  _party() {
+    const g = (this.party = new THREE.Group());
+    this.beams = [0xff4fa8, 0x4dabf7, 0xffe066, 0x69db7c].map((color, i) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(-4.4 + i * 2, 8.5, -3);
+      const b = new THREE.Mesh(new THREE.ConeGeometry(1.5, 10, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+      b.position.y = -5;
+      pivot.add(b);
+      g.add(pivot);
+      return pivot;
+    });
+    this.scene.add(g);
+  }
+  /** Petit studio à part : la photo de la carte montre le vrai visage 3D du conducteur. */
+  _studio() {
+    this.studio = new THREE.Scene();
+    this.studio.background = new THREE.Color(0xc5e3ff);
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(-1.5, 2, 4);
+    this.studio.add(new THREE.HemisphereLight(0xffffff, 0xb9c6d8, 1.7), key);
+    this.lens = new THREE.PerspectiveCamera(24, 1, 0.1, 20);
+    this.lens.position.set(0.5, 2.1, 4);
+    this.lens.lookAt(0, 1.98, 0);
+  }
+  portrait(canvas, look) {
+    const { renderer: r } = this;
+    const c = new Character({ ...look, bag: null });
+    this.studio.add(c.root);
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    const side = Math.min(canvas.width, size.x, size.y);
+    const k = side / r.getPixelRatio();
+    r.setViewport(0, 0, k, k);
+    r.setScissor(0, 0, k, k);
+    r.setScissorTest(true);
+    r.render(this.studio, this.lens);
+    canvas.getContext('2d').drawImage(r.domElement, 0, size.y - side, side, side, 0, 0, canvas.width, canvas.height);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x / r.getPixelRatio(), size.y / r.getPixelRatio());
+    this.studio.remove(c.root);
+    r.render(this.scene, this.camera); // l'image du jeu reprend sa place avant d'être affichée
+  }
+
   update(dt, time, beat) {
     const o = this.officer;
     o.update(dt, beat);
+    if (this.ufo.visible) {
+      this.ufo.rotation.y += dt * 1.6;
+      if (!this.beam.visible && !this.busyUfo) this.ufo.position.set(UFO[0] + Math.sin(time * 0.7) * 1.6, UFO[1] + Math.sin(time * 1.9) * 0.3, UFO[2]);
+    }
+    if (this.mode === 'disco') {
+      this.beams.forEach((p, i) => p.rotation.set(Math.sin(time * 1.7 + i) * 0.35, 0, Math.sin(time * 2.3 + i * 1.9) * 0.5));
+      if (!this.alarm) this.hemi.color.setHSL((time * 0.35) % 1, 0.85, 0.7);
+    }
     this.bulbs.forEach((g, k) => g.forEach((m) => (m.emissiveIntensity = Math.floor(time * 1.6) % 2 === k ? 1.3 : 0.25)));
     const up = this.open || this.keepOpen;
     this.lift += ((up ? 1.35 : 0) - this.lift) * Math.min(1, dt * 5);

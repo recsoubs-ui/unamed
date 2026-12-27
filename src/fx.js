@@ -45,7 +45,7 @@ export function burst(kind, n, x = 0.5, y = 0.45) {
     spawn(kind, x, y, Math.cos(a) * v, Math.sin(a) * v - 0.45);
   }
 }
-const SOFT = { smoke: [['#e9ecef', '#adb5bd'], 2.6], fire: [['#ff922b', '#ffd43b'], 0.6], frost: [['#ffffff', '#a5d8ff'], 0.2] };
+const SOFT = { smoke: [['#e9ecef', '#adb5bd'], 2.6], fire: [['#ff922b', '#ffd43b'], 0.6], frost: [['#ffffff', '#a5d8ff'], 0.2], slime: [['#b2f26b', '#51cf66'], 1.8] };
 /** Petit nuage à un endroit de l'écran (x, y en %) ; `down` le pousse vers le bas. */
 export function puff(kind, n, x, y, down = 0) {
   for (let i = 0; i < n; i++) {
