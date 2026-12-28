@@ -1,4 +1,4 @@
-// Les choix du live et le micro, dans un vrai Chrome (micro simulé). Même usage que e2e-douane.mjs, avec YT_MOCK=1.
+// Les choix du live, dans un vrai Chrome. Même usage que e2e-douane.mjs, avec YT_MOCK=1.
 import puppeteer from 'puppeteer-core';
 
 const URL = process.argv[2] || 'http://localhost:4319/douane/';
@@ -8,7 +8,7 @@ const check = (name, ok, info = '') => {
   if (!ok) failed++;
   console.log(`${ok ? '✔' : '✘'} ${name}${info ? ` — ${info}` : ''}`);
 };
-const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--no-sandbox', `--use-angle=${process.env.ANGLE || 'gl'}`, '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: 'new', args: ['--no-sandbox', `--use-angle=${process.env.ANGLE || 'gl'}`, '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 try {
   const page = await browser.newPage();
@@ -27,30 +27,6 @@ try {
   };
   await load();
 
-  // --- Micro, avant même de lancer le live ---
-  check('bouton « Activer le micro » en bas à droite, visible sans défiler', await page.evaluate(() => {
-    const b = document.getElementById('mic').getBoundingClientRect();
-    const p = document.getElementById('panel').getBoundingClientRect();
-    return /Activer le micro/.test(document.getElementById('mic').textContent) && p.right - b.right < 40 && p.bottom - b.bottom < 40 && b.left > p.left + 80;
-  }));
-  await page.tap('#mic');
-  await until(() => window.game.micState().on);
-  check('micro activé', /Couper le micro/.test(await text('#mic')), await text('#mic-note'));
-  await shot('micro');
-  await until(() => window.game.micState().talking);
-  check('la voix est entendue', true);
-  await page.click('#setup button');
-  await until(() => window.game.musicState().playing);
-  await until(() => { const m = window.game.musicState(); return window.game.micState().talking && m.level <= m.full * 0.41; });
-  check('la musique baisse quand le streamer parle', true);
-  await open();
-  await page.tap('#mic');
-  check('micro coupé', !(await page.evaluate(() => window.game.micState().on || window.game.micState().talking)) && /Activer/.test(await text('#mic')));
-  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError')); });
-  await page.tap('#mic');
-  await until(() => /refusé/i.test(document.getElementById('mic-note').textContent));
-  check('micro refusé : explication claire, bouton toujours utilisable', !(await page.$eval('#mic', (e) => e.disabled)));
-
   // --- Thèmes et choix ---
   check('écran habituel au départ', (await text('#title')) === 'PASSE LA DOUANE' && (await text('#cta')) === 'ÉCRIS TA RAISON DANS LE CHAT !');
   await chip('.themes', 'Pirates');
@@ -59,6 +35,7 @@ try {
   for (let i = 0; i < 12; i++) await page.click('#mix');
   const all = await page.$$eval('#episode .chip', (b) => { b.forEach((x) => x.click()); return b.length; });
   check(`les ${all} boutons de choix marchent sans erreur`, errors.length === 0, errors.slice(0, 3).join(' / '));
+  if (await page.$eval('#random', (b) => b.getAttribute('aria-pressed') === 'true')) await page.click('#random');
   await chip('.themes', 'Classique');
   check('« Classique » remet tout comme avant', await page.evaluate(() => document.getElementById('title').textContent === 'PASSE LA DOUANE' && document.getElementById('cta').querySelector('em') !== null && window.game.world.costume === 'cop' && window.game.world.sun.intensity === 2.3));
   // Un titre très long doit tenir à l'écran

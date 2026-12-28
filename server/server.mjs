@@ -36,7 +36,7 @@ function getChat(source) {
       if (c.log.length > KEEP) c.log.shift();
     });
     chat.on('status', (s) => {
-      c.status = { state: s.state, info: s.info };
+      c.status = { state: s.state, info: s.info, videoId: s.videoId };
       console.log(`[youtube] ${s.state} ${s.info || ''}`);
     });
     chats.set(key, c);

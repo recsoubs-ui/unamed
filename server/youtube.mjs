@@ -16,14 +16,29 @@ export function parseVideoId(source) {
   return m ? m[1] : null;
 }
 
-/** URL de la page « live » d'une chaîne à partir de @pseudo, d'une URL de chaîne ou d'un ID UC… */
+/** URL de la page « live » d'une chaîne à partir de @pseudo (avec ou sans @), d'une URL de chaîne ou d'un ID UC… */
 export function channelLiveUrl(source) {
-  const s = String(source || '').trim();
-  if (/^@[\w.-]+$/.test(s)) return `https://www.youtube.com/${s}/live`;
+  let s = String(source || '').trim();
+  try { s = decodeURIComponent(s); } catch { /* « % » isolé : texte gardé tel quel */ }
   if (/^UC[\w-]{22}$/.test(s)) return `https://www.youtube.com/channel/${s}/live`;
-  const m = s.match(/youtube\.com\/((?:@[\w.-]+)|(?:channel\/UC[\w-]{22})|(?:c\/[\w.-]+)|(?:user\/[\w.-]+))/);
+  const at = s.replace(/\s+/g, '').match(/^@?([\p{L}\p{M}\p{N}_.·-]+)$/u);
+  if (at && !/\.(com|be|fr)$/i.test(at[1])) return `https://www.youtube.com/@${encodeURIComponent(at[1])}/live`;
+  const name = s.match(/youtube\.com\/@([\p{L}\p{M}\p{N}_.·-]+)/u);
+  if (name) return `https://www.youtube.com/@${encodeURIComponent(name[1])}/live`;
+  const m = s.match(/youtube\.com\/((?:channel\/UC[\w-]{22})|(?:c\/[\w.-]+)|(?:user\/[\w.-]+))/);
   return m ? `https://www.youtube.com/${m[1]}/live` : null;
 }
+
+/** Vidéo en direct affichée par la page « /live » d'une chaîne ; null si rien n'est en direct (un live programmé ne compte pas). */
+export function liveOnPage(html) {
+  if (!/"isLive":true/.test(html) || /"isUpcoming":true/.test(html)) return null;
+  return (html.match(/"currentVideoEndpoint":.{0,600}?"videoId":"([\w-]{11})"/s) || html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/))?.[1] || null;
+}
+/** Première vidéo marquée « EN DIRECT » dans l'onglet « En direct » d'une chaîne. */
+export const liveInList = (html) => html.match(/"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE","animationActivationTargetId":"([\w-]{11})"/)?.[1] || null;
+
+/** La chaîne existe mais n'est pas en direct : on attend, ce n'est pas une panne. */
+class NotLive extends Error {}
 
 function runsToText(runs = []) {
   return runs
@@ -115,10 +130,16 @@ export class YouTubeLiveChat extends EventEmitter {
     const direct = parseVideoId(this.source);
     if (direct) return direct;
     const live = channelLiveUrl(this.source);
-    if (!live) throw new Error('Lien non reconnu. Colle l’URL du live, son ID ou le @pseudo de la chaîne.');
-    const html = await this._text(live);
-    const id = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1];
-    if (!id) throw new Error('Aucun live en cours sur cette chaîne.');
+    if (!live) throw new Error('Je ne reconnais pas ce @. Écris-le comme sur YouTube, par exemple @machaine.');
+    const page = async (url) => {
+      const res = await this.fetch(url, { headers: HEADERS, redirect: 'follow' });
+      if (res.status === 404) throw new Error('Chaîne introuvable. Vérifie ton @, écrit comme sur YouTube.');
+      if (!res.ok) throw new Error(`YouTube a répondu HTTP ${res.status}`);
+      return res.text();
+    };
+    // YouTube ne montre pas toujours le live sur la première page : on regarde aussi la liste des directs
+    const id = liveOnPage(await page(live)) || liveInList(await page(live.replace(/\/live$/, '/streams')));
+    if (!id) throw new NotLive('Chaîne trouvée, pas encore en direct. Dès que ton live commence, je m’y branche tout seul.');
     return id;
   }
 
@@ -137,15 +158,15 @@ export class YouTubeLiveChat extends EventEmitter {
     let attempt = 0;
     while (this.running) {
       try {
-        this._status('connecting', 'Connexion au live…');
+        if (this.state !== 'waiting') this._status('connecting', 'Connexion au live…');
         this.videoId = await this.resolveVideoId();
         if (this.apiKey) await this._runOfficial();
         else await this._runWeb();
         if (this.running) this._status('ended', 'Le live est terminé ou le chat est fermé.');
         attempt += 1;
       } catch (e) {
-        attempt += 1;
-        this._status('error', e.message);
+        attempt = e instanceof NotLive ? 4 : attempt + 1; // 12 s entre deux recherches du live
+        this._status(e instanceof NotLive ? 'waiting' : 'error', e.message);
       }
       if (!this.running) break;
       await sleep(Math.min(30000, 3000 * attempt));

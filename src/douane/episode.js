@@ -56,6 +56,16 @@ export function mix(ep, rand = Math.random) {
   }
   return out;
 }
+/** Mode aléatoire : un autre thème que `last`, avec une règle, une humeur et des couleurs tirées au sort. */
+export function randomLive(ep, last, rand = Math.random) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const theme = pick(Object.keys(PRESETS).filter((id) => id !== 'classic' && id !== last));
+  const m = mix(ep, rand);
+  const out = { ...preset(theme), goal: ep.goal, length: ep.length };
+  for (const id of ['rule', 'mood', 'booth', 'cars', 'drivers', 'music']) out[id] = m[id];
+  if (out.rule !== 'none') out.cta = ''; // la phrase affichée est celle de la règle
+  return { theme, ep: repair(out) };
+}
 /** Réglages relus du téléphone : tout ce qui n'existe pas ou plus reprend la valeur habituelle. */
 export function repair(saved) {
   const ep = defaults();

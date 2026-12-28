@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, PRESETS, RULES, breaksRule, defaults, goalOf, mix, preset, repair } from '../src/douane/episode.js';
+import { GROUPS, PRESETS, RULES, breaksRule, defaults, goalOf, mix, preset, randomLive, repair } from '../src/douane/episode.js';
 import { judge } from '../src/douane/game.js';
 import { COSTUMES } from '../src/douane/costumes.js';
 import { BOOTHS, CARS, SKIES } from '../src/douane/themes.js';
@@ -49,4 +49,15 @@ test('objectif du live', () => {
   assert.equal(goalOf(defaults()), null);
   assert.deepEqual(goalOf({ goal: 'accept200' }), { stat: 'accept', target: 200, text: '200 HABITANTS' });
   assert.equal(goalOf({ goal: 'jail25' }).stat, 'jail');
+});
+test('mode aléatoire : jamais deux fois le même thème, objectif et durée gardés', () => {
+  let last = null;
+  for (let i = 0; i < 300; i++) {
+    const r = randomLive({ ...defaults(), goal: 'jail25', length: 'm60' }, last);
+    assert.notEqual(r.theme, last);
+    assert.notEqual(r.theme, 'classic');
+    assert.deepEqual([r.ep.goal, r.ep.length, r.ep.title], ['jail25', 'm60', preset(r.theme).title]);
+    assert.deepEqual(repair(r.ep), r.ep);
+    last = r.theme;
+  }
 });

@@ -60,12 +60,14 @@
       <input id="say" maxlength="140" placeholder="Écris ta raison…" aria-label="Ton message" autocomplete="off" enterkeyhint="send" />
       <button type="submit" aria-label="Envoyer">➤</button>
     </form>
+    <p id="mic-note" role="status"></p>
+    <button id="mic" type="button" aria-pressed="false">🎙️ <span>Activer le micro</span></button>
     <button id="gear" aria-label="Réglages">⚙︎</button>
     <dialog id="panel">
       <form id="setup">
         <h2>Passe la douane !</h2>
-        <label class="yt">Colle le lien de ton live YouTube
-          <input id="source" placeholder="https://youtube.com/live/…" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <label class="yt">Le @ de ta chaîne YouTube
+          <input id="source" placeholder="@machaine" inputmode="email" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" />
         </label>
         <p id="status" role="status"></p>
         <button type="submit">Lancer</button>
@@ -93,10 +95,6 @@
           <p>Choisis un thème, puis change ce que tu veux. Tout s'applique tout de suite et reste enregistré.</p>
         </section>
       </form>
-      <div id="micbar">
-        <p id="mic-note" role="status"></p>
-        <button id="mic" type="button" aria-pressed="false">🎙️ <span>Activer le micro</span></button>
-      </div>
     </dialog>
     <script type="module" src="/src/douane/main.js"></script>
   </body>

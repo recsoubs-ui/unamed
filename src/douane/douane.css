@@ -77,10 +77,27 @@
 #panel .chip[aria-pressed=true] { background: #ffc83d; border-color: #fff; color: #14183a; }
 #panel .dice { background: #d6337f; color: #fff; }
 /* Toujours visible en bas à droite de la fenêtre ; il brille avec la voix */
-#micbar { position: sticky; bottom: 0; margin-top: 14px; display: grid; justify-items: end; gap: 8px; pointer-events: none; }
-#mic-note { font: 700 14px/1.35 Arial, sans-serif; background: #fff; color: #14183a; border-radius: 12px; padding: 10px 12px; box-shadow: 0 3px 12px #000a; }
+/* Mode aléatoire */
+#panel #random { display: grid; gap: 3px; padding: 12px; font-size: 18px; }
+#random small { font: 600 13px/1.3 Arial, sans-serif; }
+/* Micro, en bas à droite du jeu, sous le laissez-passer */
+#mic { --edge: max(10px, calc(50vw - 28.125dvh + 10px)); position: fixed; z-index: 11; right: var(--edge); bottom: max(8px, env(safe-area-inset-bottom)); min-height: 46px; padding: 0 16px; border: 2px solid #fff; border-radius: 99px; background: #23a455; color: #fff; font: 700 15px/1.1 Arial, sans-serif; box-shadow: 0 2px 8px #0007; cursor: pointer; touch-action: manipulation; transition: opacity .4s; }
+#mic:active { scale: .95; }
+#mic:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+/* Allumé : petit rond rouge qui brille avec la voix */
+#mic[aria-pressed=true] { width: 46px; padding: 0; font-size: 20px; background: #d1232f; box-shadow: 0 2px 8px #0007, 0 0 0 calc(var(--voice, 0) * 12px) #ffc83dcc; }
+#mic[aria-pressed=true] span { display: none; }
+.quiet #mic { opacity: .65; }
+/* Écran court (barres de Safari) : plus fin, pour laisser la ligne « Prochains » */
+#mic::after { content: ''; position: absolute; inset: -8px; }
+@media (max-height: 780px) {
+  body:has(#chatbar[hidden]) #mic { min-height: 34px; }
+  body:has(#chatbar[hidden]) #mic[aria-pressed=true] { width: 34px; font-size: 16px; }
+}
+body:has(#chatbar:not([hidden])) #mic:not([aria-pressed=true]) { width: 122px; padding: 0 8px; font-size: 14px; }
+#chatbar:not([hidden]) { padding-right: 140px; }
+body:has(#mic[aria-pressed=true]) #chatbar { padding-right: 64px; }
+#mic-note { position: fixed; z-index: 11; right: max(10px, calc(50vw - 28.125dvh + 10px)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 56px); max-width: min(300px, 80vw); font: 700 14px/1.35 Arial, sans-serif; background: #fff; color: #14183a; border-radius: 12px; padding: 10px 12px; box-shadow: 0 3px 12px #000a; }
 #mic-note.bad { background: #ffe0e0; color: #8a1020; }
 #mic-note:empty { display: none; }
-#panel #mic { pointer-events: auto; border: 3px solid #fff; border-radius: 99px; padding: 12px 18px; font-size: 16px; background: #23a455; color: #fff; box-shadow: 0 3px 12px #000a; }
-#panel #mic[aria-pressed=true] { background: #d1232f; box-shadow: 0 3px 12px #000a, 0 0 0 calc(var(--voice, 0) * 14px) #ffc83dcc; }
 #mic:disabled { opacity: .6; }

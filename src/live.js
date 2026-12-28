@@ -4,25 +4,35 @@ import { unlock, resume, useNatural } from './audio.js';
 
 /**
  * run : lance la partie ; onMessage : reçoit chaque message ; waiting : longueur de la file ;
- * demo : invente un message ; api : chemin vers la racine du site.
+ * demo : invente un message ; onLive : un live est trouvé (identifiant) ; api : chemin vers la racine du site.
  */
-export function setupLive({ run, onMessage, waiting, demo: invent, api = '' }) {
+export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () => {}, api = '' }) {
   const state = { started: false };
   let demoTimer = null;
   let live = false; // vrai chat branché
-  function onStatus({ state: s, info }) {
+  function onStatus({ state: s, info, videoId }) {
     const was = live;
     live = s === 'live' || (live && s === 'retry');
     const bad = ['error', 'ended', 'retry'].includes(s);
     setText($('status'), info || '');
     $('status').className = live && !bad ? 'ok' : bad ? 'bad' : '';
     $('gear').classList.toggle('bad', bad); // engrenage rouge : le chat est coupé
-    if (live && !was) $('panel').close();
+    if (live && !was) {
+      $('panel').close();
+      if (videoId) onLive(videoId);
+    }
+    // Pas encore en direct : le temps de lire, puis le jeu s'affiche pour que le live démarre dessus
+    if (s === 'waiting' && !told) {
+      told = true;
+      const mine = link;
+      setTimeout(() => mine === link && $('panel').close(), 5000);
+    }
   }
+  let told = false;
   let link = 0; // change à chaque nouveau lien : l'ancienne lecture s'arrête
   async function connect(source) {
     const mine = ++link;
-    live = false;
+    live = told = false;
     onStatus({ state: 'idle' });
     if (!source) return;
     onStatus({ state: 'connecting', info: 'Connexion au live…' });
@@ -117,7 +127,7 @@ export function setupLive({ run, onMessage, waiting, demo: invent, api = '' }) {
     $('source').closest('label').hidden = true;
     $('source').value = '';
     $('demo').checked = $('play').checked = true;
-    setText($('status'), 'Page d’essai. Pour coller le lien de ton live, ouvre demande-argent.onrender.com.');
+    setText($('status'), 'Page d’essai. Pour brancher ton live, ouvre demande-argent.onrender.com.');
   }, () => { /* réseau coupé un instant : on garde le champ du lien */ });
   $('panel').showModal();
   return state;

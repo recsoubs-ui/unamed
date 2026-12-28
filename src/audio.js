@@ -169,45 +169,76 @@ async function sayNow(id, options) {
 
 // --- Micro du streamer ---
 let mic = null;
-/** Ouvre le micro (dans un clic) et le mêle au son du jeu ; level reçoit la force de la voix, ended prévient d'une coupure. */
-export async function micOn({ level: onLevel, ended }) {
+// iPhone (seul Safari a audioSession) : l'annulation d'écho y met le téléphone en « mode appel »,
+// et le son d'un appel n'est pas repris dans le partage d'écran : les spectateurs n'entendraient rien.
+const SAFARI = 'audioSession' in navigator;
+/**
+ * Ouvre le micro (dans un clic) et le mêle au son du jeu. level reçoit la force de la voix ;
+ * ended : le téléphone a coupé le micro ; mute : le micro est ouvert mais muet ; howl : larsen arrêté.
+ */
+export async function micOn({ level: onLevel, ended, mute, howl }) {
   ctx ||= new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
   // iPhone : écouter et parler en même temps demande ce mode, sinon le jeu devient muet
   session('play-and-record');
+  const clean = !SAFARI;
   let stream;
   try {
-    // Sans l'annulation d'écho, le haut-parleur reviendrait dans le micro et sifflerait
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean } });
   } catch (e) {
-    session('playback');
+    if (!mic) session('playback');
     throw e;
   }
+  mic?.stop();
+  // L'ouverture du micro met souvent le son de la page en pause sur iPhone
+  ctx.resume();
   const src = ctx.createMediaStreamSource(stream);
   const ear = ctx.createAnalyser();
   const gate = ctx.createGain(); // fermé quand personne ne parle : pas de bruit de fond
   const limit = ctx.createDynamicsCompressor();
   ear.fftSize = 1024;
+  ear.smoothingTimeConstant = 0.2;
   gate.gain.value = 0;
   src.connect(ear);
   src.connect(gate).connect(limit).connect(ctx.destination);
-  const wave = new Uint8Array(ear.fftSize);
+  const wave = new Float32Array(ear.fftSize);
+  const bins = new Uint8Array(ear.frequencyBinCount);
   const h = { level: 0.4 }; // la musique baisse pendant que le streamer parle
+  let gain = clean ? 1.2 : 2.6; // micro brut de l'iPhone : plus faible
   let quiet = 99;
+  let floor = 0.003; // bruit de fond de la pièce
+  let silent = 0;
+  let same = 0; // durée d'une note pure qui ne bouge pas : un larsen
+  let note = 0;
+  let cut = 0;
   const timer = setInterval(() => {
-    ear.getByteTimeDomainData(wave);
-    const force = Math.sqrt(wave.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / wave.length);
-    quiet = force > 0.015 ? 0 : quiet + 1;
-    const talking = quiet < 14; // 0,7 s de silence avant de refermer
+    ear.getFloatTimeDomainData(wave);
+    const force = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    silent = force === 0 ? silent + 1 : 0;
+    if (silent === 80) mute(); // 4 s sans le moindre son : une autre application tient le micro
+    floor = Math.min(0.01, floor + (force - floor) * (force < floor ? 0.3 : 0.005));
+    ear.getByteFrequencyData(bins);
+    const top = bins.indexOf(Math.max(...bins));
+    const loud = bins.filter((v) => v > bins[top] - 60).length; // une voix remplit bien plus de fréquences
+    same = force > 0.08 && loud < 10 && top * ctx.sampleRate / ear.fftSize > 800 && Math.abs(top - note) < 2 ? same + 1 : 0;
+    note = top;
+    if (same === 10) {
+      gain = Math.max(0.3, gain / 2);
+      cut = 30;
+      howl();
+    }
+    cut--;
+    quiet = cut < 0 && force > Math.max(0.006, floor * 2.2) ? 0 : quiet + 1;
+    const talking = cut < 0 && quiet < 14; // 0,7 s de silence avant de refermer
     if (talking !== hush.includes(h)) {
       if (talking) hush.push(h);
       else hush.splice(hush.indexOf(h), 1);
-      gate.gain.setTargetAtTime(talking ? 1.2 : 0, ctx.currentTime, talking ? 0.01 : 0.1);
+      gate.gain.setTargetAtTime(talking ? gain : 0, ctx.currentTime, talking || cut >= 0 ? 0.01 : 0.1);
       settle();
     }
-    onLevel(Math.min(1, force * 6));
+    onLevel(Math.min(1, force * 8));
   }, 50);
-  mic = { stream, stop() {
+  const mine = (mic = { stream, stop() {
     clearInterval(timer);
     if (hush.includes(h)) hush.splice(hush.indexOf(h), 1);
     settle();
@@ -215,9 +246,9 @@ export async function micOn({ level: onLevel, ended }) {
     gate.disconnect();
     limit.disconnect();
     stream.getTracks().forEach((t) => t.stop());
-  } };
+  } });
   stream.getAudioTracks()[0].addEventListener('ended', () => {
-    if (mic?.stream !== stream) return;
+    if (mic !== mine) return;
     micOff();
     ended();
   });
@@ -227,6 +258,8 @@ export function micOff() {
   mic = null;
   session('playback');
 }
+/** Micro ouvert et vraiment à l'écoute (l'iPhone le suspend quand on change d'application). */
+export const micAlive = () => { const t = mic?.stream.getAudioTracks()[0]; return !!t && t.readyState === 'live' && !t.muted; };
 export const micState = () => ({ on: !!mic, talking: hush.some((h) => h.level === 0.4) });
 
 function tone(type, from, to, dur, vol, at = 0) {

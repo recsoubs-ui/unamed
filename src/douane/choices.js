@@ -1,23 +1,28 @@
 // Grand panneau de choix, en bas des réglages : thèmes tout prêts, puis chaque détail du live.
 import { $ } from '../stage.js';
-import { GROUPS, PRESETS, mix, preset, repair } from './episode.js';
+import { GROUPS, PRESETS, mix, preset, randomLive, repair } from './episode.js';
 
 const make = (tag, props, ...children) => {
   const el = Object.assign(document.createElement(tag), props);
   el.append(...children);
   return el;
 };
-/** onChange reçoit tous les choix à chaque changement ; ils sont gardés d'un live à l'autre. */
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, v) => { try { localStorage.setItem(key, v); } catch { /* stockage bloqué */ } };
+/**
+ * onChange reçoit tous les choix à chaque changement ; ils sont gardés d'un live à l'autre.
+ * Renvoie les choix du moment, et newLive(id) à appeler quand un live est trouvé.
+ */
 export function setupChoices(onChange) {
   let ep;
-  try { ep = repair(JSON.parse(localStorage.getItem('episode'))); } catch { ep = repair(null); }
+  try { ep = repair(JSON.parse(read('episode'))); } catch { ep = repair(null); }
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const buttons = []; // [bouton, est-il choisi ?]
   const inputs = [];
   function change(next) {
     ep = repair(next);
     show();
-    try { localStorage.setItem('episode', JSON.stringify(ep)); } catch { /* stockage bloqué */ }
+    write('episode', JSON.stringify(ep));
     onChange(ep);
   }
   function show() {
@@ -39,6 +44,22 @@ export function setupChoices(onChange) {
   }
   const dice = make('button', { type: 'button', className: 'dice', id: 'mix', onclick: () => change(mix(ep)) }, '🎲 Mélange surprise');
 
+  // Mode aléatoire : chaque nouveau live change tout seul
+  let random = read('aleatoire') === '1';
+  function surprise() {
+    const r = randomLive(ep, read('dernierTheme'));
+    write('dernierTheme', r.theme);
+    change(r.ep);
+  }
+  const auto = chip('🔀 Mode aléatoire', () => random, () => {
+    random = !random;
+    write('aleatoire', random ? '1' : '0');
+    if (random) surprise();
+    else show();
+  });
+  auto.id = 'random';
+  auto.append(make('small', {}, 'À chaque nouveau live, le jeu change tout seul'));
+
   const groups = GROUPS.map((g) => {
     const box = make('fieldset', { id: `ep-${g.id}` }, make('legend', {}, g.label));
     if (g.type === 'text') {
@@ -57,7 +78,11 @@ export function setupChoices(onChange) {
     }));
     return box;
   });
-  $('episode').append(themes, dice, ...groups);
+  $('episode').append(auto, themes, dice, ...groups);
   show();
-  return ep;
+  return { ep, newLive(id) {
+    if (read('dernierLive') === id) return; // même live, page rechargée : on ne change rien
+    write('dernierLive', id);
+    if (random) surprise();
+  } };
 }

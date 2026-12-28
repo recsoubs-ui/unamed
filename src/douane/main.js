@@ -796,7 +796,8 @@ function applyEpisode(next) {
   }
   if (changed('length')) endIn = Number(ep.length.slice(1)) * 60 || Infinity;
 }
-applyEpisode(setupChoices(applyEpisode));
+const choices = setupChoices(applyEpisode);
+applyEpisode(choices.ep);
 setupMic();
 /** En démo, un faux spectateur sur trois oublie la règle. */
 function demoReason() {
@@ -805,7 +806,7 @@ function demoReason() {
 }
 
 // --- Réglages et chat ---
-const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: demoReason() }), api: '../' });
+const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: demoReason() }), onLive: choices.newLive, api: '../' });
 const showGifts = () => ($('gifts').hidden = !$('showgifts').checked);
 $('showgifts').addEventListener('change', showGifts);
 // Volume de la musique, gardé d'un live à l'autre
