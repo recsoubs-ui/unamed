@@ -23,11 +23,13 @@ const loadVoices = () => (voices = (window.speechSynthesis?.getVoices() || []).f
 loadVoices();
 window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
 
+const session = (type) => { try { navigator.audioSession.type = type; } catch { /* autre navigateur */ } };
+
 /** À appeler dans un clic : les navigateurs mobiles bloquent le son sinon. */
 export async function unlock(rate = 1) {
   speed = rate;
   // iPhone : le son du jeu sort même quand le bouton silencieux est activé
-  try { navigator.audioSession.type = 'playback'; } catch { /* autre navigateur */ }
+  if (!mic) session('playback');
   ctx ||= new (window.AudioContext || window.webkitAudioContext)();
   ctx.resume();
   try {
@@ -111,6 +113,8 @@ const wait = (s) => new Promise((resolve) => setTimeout(resolve, (s * 1000) / sp
 const takeOf = (id) => takes[id]?.[Math.floor(Math.random() * takes[id].length)];
 // --- Musique de fond ---
 let tune = null; // réglage de volume de la musique, une fois chargée
+let tuneSrc = null;
+let tempo = 1;
 let tuneVol = 0;
 const hush = []; // voix et danses en cours : la musique baisse le temps qu'elles passent
 const level = () => tuneVol * Math.min(1, ...hush.map((h) => h.level));
@@ -126,6 +130,8 @@ export async function music(url, loop) {
     tune = ctx.createGain();
     tune.gain.value = 0;
     src.connect(tune).connect(ctx.destination);
+    src.playbackRate.value = tempo;
+    tuneSrc = src;
     src.start();
     settle();
   } catch { /* pas de musique : le jeu continue */ }
@@ -134,6 +140,11 @@ export async function music(url, loop) {
 export function musicVolume(v) {
   tuneVol = v * 0.6; // à fond, elle reste sous les voix
   settle();
+}
+/** Vitesse de la musique : 1 = normale. */
+export function musicTempo(v) {
+  tempo = v;
+  if (tuneSrc) tuneSrc.playbackRate.value = v;
 }
 /** Baisse la musique tant que la promesse n'est pas finie. */
 function under(promise, level = 0.35) {
@@ -155,6 +166,68 @@ async function sayNow(id, options) {
   const mp3 = takeOf(id);
   return mp3 ? wait(await playTake(mp3, { vol: 1.15, ...options })) : speak(VOICE[id], { pitch: 0.8 });
 }
+
+// --- Micro du streamer ---
+let mic = null;
+/** Ouvre le micro (dans un clic) et le mêle au son du jeu ; level reçoit la force de la voix, ended prévient d'une coupure. */
+export async function micOn({ level: onLevel, ended }) {
+  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+  ctx.resume();
+  // iPhone : écouter et parler en même temps demande ce mode, sinon le jeu devient muet
+  session('play-and-record');
+  let stream;
+  try {
+    // Sans l'annulation d'écho, le haut-parleur reviendrait dans le micro et sifflerait
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    session('playback');
+    throw e;
+  }
+  const src = ctx.createMediaStreamSource(stream);
+  const ear = ctx.createAnalyser();
+  const gate = ctx.createGain(); // fermé quand personne ne parle : pas de bruit de fond
+  const limit = ctx.createDynamicsCompressor();
+  ear.fftSize = 1024;
+  gate.gain.value = 0;
+  src.connect(ear);
+  src.connect(gate).connect(limit).connect(ctx.destination);
+  const wave = new Uint8Array(ear.fftSize);
+  const h = { level: 0.4 }; // la musique baisse pendant que le streamer parle
+  let quiet = 99;
+  const timer = setInterval(() => {
+    ear.getByteTimeDomainData(wave);
+    const force = Math.sqrt(wave.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / wave.length);
+    quiet = force > 0.015 ? 0 : quiet + 1;
+    const talking = quiet < 14; // 0,7 s de silence avant de refermer
+    if (talking !== hush.includes(h)) {
+      if (talking) hush.push(h);
+      else hush.splice(hush.indexOf(h), 1);
+      gate.gain.setTargetAtTime(talking ? 1.2 : 0, ctx.currentTime, talking ? 0.01 : 0.1);
+      settle();
+    }
+    onLevel(Math.min(1, force * 6));
+  }, 50);
+  mic = { stream, stop() {
+    clearInterval(timer);
+    if (hush.includes(h)) hush.splice(hush.indexOf(h), 1);
+    settle();
+    src.disconnect();
+    gate.disconnect();
+    limit.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+  } };
+  stream.getAudioTracks()[0].addEventListener('ended', () => {
+    if (mic?.stream !== stream) return;
+    micOff();
+    ended();
+  });
+}
+export function micOff() {
+  mic?.stop();
+  mic = null;
+  session('playback');
+}
+export const micState = () => ({ on: !!mic, talking: hush.some((h) => h.level === 0.4) });
 
 function tone(type, from, to, dur, vol, at = 0) {
   if (!ctx) return;

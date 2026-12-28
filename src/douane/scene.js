@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { Character, box, ball, cone, mat } from '../character.js';
 import { Stage3D, canvasPlane, font, mergeByMaterial, gift } from '../scene.js';
 import { ALIEN } from './alien.js';
+import { COSTUMES } from './costumes.js';
+import { SKIES, Weather, paintSky, repaint } from './themes.js';
 
 const NAVY = 0x1b2a6b;
 const YELLOW = 0xffc83d;
 export const LANE = -2.75; // voie du demi-tour et des voitures qui quittent la ville
-const SKY = '#4a97ee';
-const HAZE = '#ffe9cf';
 // Plans de caméra : [x, hauteur, distance, hauteur visée, profondeur visée]
 const SHOTS = {
   wide: [0.85, 4.8, 12.5, 1.26, 0],
@@ -38,11 +38,15 @@ function sign(parent, text, w, h, x, y, z, { size = 0.62, bg = '#1b2a6b', fg = '
   });
 }
 
+const cop = () => new Character({ skin: '#c68642', shirt: '#1f2f7a', pants: '#14204f', shoes: '#0b0b0b' }, { kind: 'cop' });
+
 export class World extends Stage3D {
   constructor(canvas) {
     super(canvas, SHOTS, FOV, 130);
-    this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(HAZE, 34, 88);
+    this.theme = SKIES.day;
+    this.weather = new Weather(this.scene);
+    this.scene.background = new THREE.Color(SKIES.day.top);
+    this.scene.fog = new THREE.Fog(SKIES.day.haze, 34, 88);
     this.hemi = new THREE.HemisphereLight(0xeaf4ff, 0x9a917f, 1.55);
     const sun = (this.sun = new THREE.DirectionalLight(0xfff3dc, 2.3));
     sun.position.set(-7, 13, 9);
@@ -66,14 +70,10 @@ export class World extends Stage3D {
     this._ufo();
     this._party();
 
-    this.guard = new Character({ skin: '#c68642', shirt: '#1f2f7a', pants: '#14204f', shoes: '#0b0b0b' }, { kind: 'cop' });
-    this.santa = new Character({ skin: '#f0c49a', shirt: '#d11a2a', pants: '#b01424', shoes: '#141414' }, { scale: 1, kind: 'santa' });
-    this.alien = new Character(ALIEN);
-    for (const c of [this.guard, this.santa, this.alien]) {
-      c.root.position.set(2.48, 0.42, -0.15);
-      c.yaw = c.root.rotation.y = -0.75;
-      this.scene.add(c.root);
-    }
+    this.costume = 'cop';
+    this.guard = this._post(cop());
+    this.santa = this._post(new Character({ skin: '#f0c49a', shirt: '#d11a2a', pants: '#b01424', shoes: '#141414' }, { scale: 1, kind: 'santa' }));
+    this.alien = this._post(new Character(ALIEN));
     // Décorations de Noël, visibles quand le Père Noël tient la cabine
     this.xmas = new THREE.Group();
     gift(this.xmas, 0.5, 0xd11a2a, 0xffd43b, 1.72, 0, 1.55);
@@ -94,12 +94,38 @@ export class World extends Stage3D {
     this.keepOpen = mode === 'open';
     this.ufo.visible = mode === 'alien';
     this.party.visible = mode === 'disco';
-    const [hemi, sun, sky, haze] = { open: [0xfff0b8, 2.3, 0xffffff, HAZE], alien: [0xc4ffd0, 1.7, 0x7fae9a, '#9fc4a0'], disco: [0x8f7bff, 0.5, 0x3a2f7a, '#3f3070'] }[mode] || [0xeaf4ff, 2.3, 0xffffff, HAZE];
+    const base = this.theme;
+    const [hemi, sun, sky, haze] = { open: [0xfff0b8, base.power, 0xffffff, base.haze], alien: [0xc4ffd0, 1.7, 0x7fae9a, '#9fc4a0'], disco: [0x8f7bff, 0.5, 0x3a2f7a, '#3f3070'] }[mode] || [base.hemi, base.power, 0xffffff, base.haze];
     this.hemi.color.set(hemi);
+    this.sun.color.set(base.sun);
     this.sun.intensity = sun;
     this.sky.material.color.set(sky);
     this.scene.fog.color.set(haze);
-    this.scene.background.set(mode === 'alien' ? '#3f7a72' : mode === 'disco' ? '#1b1640' : SKY);
+    this.scene.background.set(mode === 'alien' ? '#3f7a72' : mode === 'disco' ? '#1b1640' : base.top);
+  }
+  /** Choix de l'épisode : ciel, lieu, météo, cabine, douanier. */
+  dress(ep) {
+    if (this.theme !== SKIES[ep.sky]) {
+      this.theme = SKIES[ep.sky];
+      const { map } = this.sky.material;
+      paintSky(map.image.getContext('2d'), map.image.width, map.image.height, this.theme);
+      map.needsUpdate = true;
+    }
+    repaint(ep.ground, ep.booth, this.theme.lit);
+    this.weather.set(ep.weather);
+    if (this.costume !== ep.officer) {
+      this.costume = ep.officer;
+      this.scene.remove(this.guard.root);
+      this.guard = this._post(ep.officer === 'cop' ? cop() : new Character(COSTUMES[ep.officer]));
+    }
+    this.setMode(this.mode);
+  }
+  /** Place un personnage derrière le comptoir. */
+  _post(c) {
+    c.root.position.set(2.48, 0.42, -0.15);
+    c.yaw = c.root.rotation.y = -0.75;
+    this.scene.add(c.root);
+    return c;
   }
 
   _road() {
@@ -122,18 +148,7 @@ export class World extends Stage3D {
   _town() {
     const s = this.deco;
     // Ciel dégradé et silhouette de la ville au bout de la route
-    const sky = canvasPlane(this.scene, 150, 60, 0, 18, -86, (c, w, h) => {
-      const g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, SKY); g.addColorStop(0.5, '#9fcbf5'); g.addColorStop(0.72, HAZE); g.addColorStop(1, HAZE);
-      c.fillStyle = g; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#ffffffd0';
-      for (const [x, y, r] of [[0.36, 0.3, 26], [0.39, 0.28, 34], [0.42, 0.31, 24], [0.6, 0.18, 30], [0.63, 0.2, 24], [0.57, 0.2, 20]]) { c.beginPath(); c.ellipse(x * w, y * h, r * 1.5, r * 0.6, 0, 0, 7); c.fill(); }
-      for (let i = 0; i < 60; i++) {
-        const H = 20 + ((i * 53) % 47) + (Math.abs(i - 30) < 6 ? 26 : 0);
-        c.fillStyle = i % 2 ? '#e8cdb4' : '#dcbfa8';
-        c.fillRect((i / 60) * w, h * 0.8 - H, w / 60 + 1, h);
-      }
-    }, 8);
+    const sky = canvasPlane(this.scene, 150, 60, 0, 18, -86, (c, w, h) => paintSky(c, w, h, SKIES.day), 8);
     sky.material = new THREE.MeshBasicMaterial({ map: sky.material.map, fog: false });
     sky.receiveShadow = false;
     this.sky = sky;
@@ -192,8 +207,8 @@ export class World extends Stage3D {
     // Toit et enseignes
     slab(s, 4.4, 0.22, 4.1, YELLOW, 3.55, 3.5, -0.4);
     slab(s, 4.2, 0.95, 3.9, NAVY, 3.55, 4.08, -0.4);
-    sign(s, 'DOUANE', 3.3, 0.85, 3.2, 4.08, 1.57, { size: 0.72 });
-    sign(s, 'STOP', 2.6, 0.85, 1.43, 4.08, -0.2, { size: 0.7 }).rotation.y = -Math.PI / 2;
+    sign(s, 'DOUANE', 3.3, 0.85, 3.2, 4.08, 1.57, { size: 0.72, bg: null });
+    sign(s, 'STOP', 2.6, 0.85, 1.43, 4.08, -0.2, { size: 0.7, bg: null }).rotation.y = -Math.PI / 2;
     // Sur le comptoir : tampon encreur, papiers, gyrophare
     slab(s, 0.34, 0.08, 0.3, 0xd11a2a, 1.9, 1.42, 0.35);
     cone(s, 0.05, 0.05, 0.2, 0x6b3a1c, 1.9, 1.56, 0.35);
@@ -303,6 +318,7 @@ export class World extends Stage3D {
   update(dt, time, beat) {
     const o = this.officer;
     o.update(dt, beat);
+    this.weather.update(dt, time);
     if (this.ufo.visible) {
       this.ufo.rotation.y += dt * 1.6;
       if (!this.beam.visible && !this.busyUfo) this.ufo.position.set(UFO[0] + Math.sin(time * 0.7) * 1.6, UFO[1] + Math.sin(time * 1.9) * 0.3, UFO[2]);

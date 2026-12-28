@@ -10,10 +10,15 @@ import { VOICE, CASTS, clips, variant } from './lines.js';
 import { World, LANE } from './scene.js';
 import { Car, LENGTH, curve, giantStamp } from './car.js';
 import { drawPortrait } from '../character.js';
-import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, music, musicVolume, musicState } from '../audio.js';
+import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, music, musicVolume, musicTempo, musicState, micState } from '../audio.js';
 import { initFx, updateFx, burst, rain, puff, particles, calm } from '../fx.js';
 import { $, SPEED, sleep, clock, setText, bump, flash, slam, shout, DANCES, banner, hideBanner, during, fitStage } from '../stage.js';
 import { setupLive } from '../live.js';
+import { setupMic } from '../mic.js';
+import { setupChoices } from './choices.js';
+import { RULES, breaksRule, defaults, goalOf } from './episode.js';
+import { BOOTHS, CARS } from './themes.js';
+import { COSTUMES } from './costumes.js';
 
 configure({ voice: VOICE, casts: CASTS, clips, root: '../', sounds: ['carin', 'carout', 'barrier', 'cage', 'wave', 'crush', 'chase', 'ufo', 'sheep', 'alien'] });
 const SANTA_WAIT = 10 * 60;
@@ -23,7 +28,8 @@ const MODES = {
   alien: { time: 80, title: '👽 INVASION ALIEN !', label: '👽 L’ALIEN REPART DANS', color: 'slimy', voice: 'daHello' },
   disco: { time: 70, title: '🪩 SOIRÉE DISCO !', label: '🪩 DANSE = TU PASSES', color: 'pink', voice: 'deDisco' },
 };
-const eventGap = () => 80 + Math.random() * 50;
+const PACES = { normal: [80, 50], rare: [270, 60], often: [45, 25], crazy: [22, 15] }; // attente entre deux surprises : [au moins, jusqu'à … de plus]
+const eventGap = () => PACES[ep.pace][0] + Math.random() * PACES[ep.pace][1];
 const VISIBLE = 4; // voitures modélisées derrière celle qui est contrôlée
 const GAP = LENGTH + 0.9;
 const TSUNAMI = 5; // voitures emportées par la petite vague
@@ -32,6 +38,7 @@ const FLOOD = 300; // personnes en attente qui déclenchent le tsunami géant
 await document.fonts.load('900 20px Montserrat').catch(() => {});
 const world = new World($('view'));
 const game = new Border();
+let ep = defaults(); // choix du panneau, voir episode.js
 let time = 0;
 const cars = new Set(); // { car: Car, tag: HTMLElement }
 let front = null;
@@ -40,10 +47,14 @@ let mode = null; // null ou une clé de MODES
 let modeLeft = 0;
 let nextSanta = SANTA_WAIT;
 let nextEvent = eventGap();
-const nextSurprise = shuffled(['alien', 'sheep', 'disco', 'open', 'tsunami', 'chase']);
+let nextSurprise = null;
+let goal = null; // { stat, target, text } tant qu'il n'est pas atteint
+let endIn = Infinity; // secondes avant l'écran de fin
 const nextThanks = shuffled(THANKS);
 const nextSulk = shuffled(SULKS);
-const nextExit = shuffled(['shrink', 'ice', 'rocket', 'spin', 'stamp']);
+let nextExit = null;
+const nextCostume = shuffled(Object.values(COSTUMES));
+const any = (list) => list && list[Math.floor(Math.random() * list.length)];
 const nextName = shuffled(DEMO_NAMES);
 const nextReason = shuffled(DEMO_REASONS);
 
@@ -125,8 +136,10 @@ function getReady(guest) {
   guest.voice = guestVoice(guest.car.car.driver.look.style === 'long' || Math.random() < 0.35);
   guest.audio = justDance(guest.raw) ? 'silence' : prepare(guest.text, guest.voice);
 }
+/** Voiture et conducteur selon les choix du live. */
+const ride = () => ({ color: any(CARS[ep.cars]), ...(ep.drivers === 'costumes' && { look: nextCostume() }) });
 const newCar = (guest) => {
-  const p = spawn({}, guest.name);
+  const p = spawn(ride(), guest.name);
   if (guest.level) p.tag.classList.add('vip');
   return p;
 };
@@ -185,7 +198,7 @@ async function officerSay(line, text) {
   const id = variant(line);
   const o = world.officer;
   world.shot = 'officer';
-  talk(text ?? VOICE[id], 'officer', { santa: 'PÈRE NOËL', alien: '👽 ALIEN' }[mode] || 'DOUANIER');
+  talk(text ?? VOICE[id], 'officer', { santa: 'PÈRE NOËL', alien: '👽 ALIEN' }[mode] || COSTUMES[ep.officer]?.name || 'DOUANIER');
   o.talking = true;
   await say(id, mode === 'alien' ? { robot: true, rate: 1.12 } : {});
   o.talking = false;
@@ -370,7 +383,7 @@ async function serve(guest) {
     sfx.buzz();
     driver.mood = 'sad';
     if (verdict === 'refuse') sfx.aww();
-    const text = answer(verdict, guest.raw);
+    const text = verdict === 'refuse' && breaksRule(ep.rule, guest.raw) ? RULES[ep.rule].no : answer(verdict, guest.raw);
     await Promise.all([officerSay(replyLine(verdict, guest.raw, mode), text), sleep(1.6)]);
     world.shot = 'wide';
     if (verdict === 'jail') {
@@ -627,13 +640,46 @@ async function maybeEvent() {
     if (modeLeft > 0) return;
     await endMode();
   }
+  if (endIn <= 0) return finale();
+  if (goal && game.stats[goal.stat] >= goal.target) return goalReached();
   if (nextSanta <= 0) {
     nextSanta = SANTA_WAIT + MODES.santa.time;
     await startMode('santa');
-  } else if (nextEvent <= 0) {
+  } else if (nextEvent <= 0 && nextSurprise) {
     nextEvent = eventGap();
     await surprise(nextSurprise());
   }
+}
+async function goalReached() {
+  const { text } = goal;
+  goal = null;
+  announce('🎯 OBJECTIF ATTEINT !', 'gold');
+  sfx.fanfare(6);
+  burst('confetti', 200);
+  rain('confetti', 6);
+  await sleep(1.6);
+  hideBanner();
+  showWin('BRAVO LE CHAT !', text, 'landed t6');
+  slam($('win').querySelector('b'));
+  await doDance();
+  await sleep(1.5);
+  $('win').hidden = true;
+}
+/** Fin du live : toute la file passe, puis les résultats restent une minute à l'écran. */
+async function finale() {
+  endIn = Infinity;
+  announce('🏁 DERNIÈRE VAGUE !', 'gold');
+  await sleep(2);
+  hideBanner();
+  await tsunami(true);
+  const { accept, refuse, jail: caught } = game.stats;
+  setText($('end').querySelector('p'), `${accept} habitants\n${refuse} refusés\n${caught} en prison`);
+  $('end').hidden = false;
+  sfx.fanfare(6);
+  burst('confetti', 200);
+  rain('confetti', 12);
+  await sleep(60);
+  $('end').hidden = true;
 }
 async function run() {
   music('audio/musique-douane.mp3', [4, 4 + 163.70966]); // passage qui se répète à l'identique
@@ -666,7 +712,7 @@ async function traffic() {
     await sleep(9 + Math.random() * 8);
     const busy = world.alarm || sweeping || laneBusy() || world.officer.pose === 'give' || $('ink').hidden === false || $('shout').hidden === false;
     if (busy || document.hidden) continue;
-    const p = spawn({}, '', 13);
+    const p = spawn(ride(), '', 13);
     p.car.root.position.x = LANE;
     p.car.root.rotation.y = p.car.heading = Math.PI;
     leave(p, [[LANE, -60]], { speed: 13, accel: 30 });
@@ -675,13 +721,21 @@ async function traffic() {
 
 // --- Comptes à rebours ---
 function tickEvents(dt) {
-  nextSanta -= dt;
+  if (ep.events.includes('santa')) nextSanta -= dt;
+  endIn -= dt;
   if (mode) modeLeft -= dt;
   else nextEvent -= dt;
   const left = (s) => clock(Math.max(0, Math.ceil(s)));
-  const teaser = Math.floor(time / 7) % 2;
-  setText($('santa'), mode ? `${MODES[mode].label} ${left(modeLeft)}` : teaser ? `🎁 SURPRISE DANS ${left(nextEvent)}` : `🎅 LE PÈRE NOËL ARRIVE DANS ${left(nextSanta)}`);
+  // Une seule pastille : les annonces s'y relaient
+  const news = [
+    goal && `🎯 ${game.stats[goal.stat]} SUR ${goal.text}`,
+    endIn < Infinity && `🏁 FIN DU LIVE DANS ${left(endIn)}`,
+    ep.events.includes('santa') && `🎅 LE PÈRE NOËL ARRIVE DANS ${left(nextSanta)}`,
+    nextSurprise && `🎁 SURPRISE DANS ${left(nextEvent)}`,
+  ].filter(Boolean);
+  setText($('santa'), mode ? `${MODES[mode].label} ${left(modeLeft)}` : news[Math.floor(time / 7) % news.length] || '');
   $('santa').className = `pill ${mode ? MODES[mode].color : 'blue'}`;
+  $('santa').style.visibility = mode || news.length ? '' : 'hidden';
 }
 
 // --- Boucle d'affichage ---
@@ -710,8 +764,48 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// --- Choix du live ---
+const ASK = $('cta').innerHTML;
+const ruler = document.createElement('canvas').getContext('2d');
+/** Texte au choix : plus il est long, plus il est petit, pour tenir sur une ligne. */
+function headline(el, text, size) {
+  el.textContent = text;
+  ruler.font = '900 100px Montserrat, sans-serif';
+  el.style.fontSize = text ? `${Math.min(size, (7600 - text.length * 30) / ruler.measureText(text).width)}cqw` : '';
+}
+function applyEpisode(next) {
+  const old = ep;
+  ep = next;
+  const changed = (k) => String(old[k]) !== String(ep[k]);
+  headline($('title'), ep.title.trim().toUpperCase() || 'PASSE LA DOUANE', 6.6);
+  const ask = ep.cta.trim().toUpperCase() || RULES[ep.rule]?.cta;
+  headline($('cta'), ask || '', 3.7);
+  if (!ask) $('cta').innerHTML = ASK;
+  $('stage').style.setProperty('--navy', `#${BOOTHS[ep.booth][1].toString(16).padStart(6, '0')}`);
+  $('view').className = ep.image;
+  game.choices = { mood: ep.mood, rule: ep.rule };
+  world.dress(ep);
+  musicTempo({ slow: 0.86, fast: 1.14 }[ep.music] || 1);
+  const events = ep.events.filter((id) => id !== 'santa');
+  if (!nextSurprise || changed('events')) nextSurprise = events.length ? shuffled(events) : null;
+  if (!nextExit || changed('exits')) nextExit = shuffled(ep.exits);
+  if (changed('pace')) nextEvent = eventGap();
+  if (changed('goal')) {
+    goal = goalOf(ep);
+    if (goal && game.stats[goal.stat] >= goal.target) goal = null; // déjà dépassé
+  }
+  if (changed('length')) endIn = Number(ep.length.slice(1)) * 60 || Infinity;
+}
+applyEpisode(setupChoices(applyEpisode));
+setupMic();
+/** En démo, un faux spectateur sur trois oublie la règle. */
+function demoReason() {
+  const text = nextReason();
+  return RULES[ep.rule] && Math.random() < 0.67 ? RULES[ep.rule].fix(text) : text;
+}
+
 // --- Réglages et chat ---
-const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: nextReason() }), api: '../' });
+const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: demoReason() }), api: '../' });
 const showGifts = () => ($('gifts').hidden = !$('showgifts').checked);
 $('showgifts').addEventListener('change', showGifts);
 // Volume de la musique, gardé d'un live à l'autre
@@ -727,4 +821,4 @@ refresh();
 card(null);
 tickEvents(0);
 requestAnimationFrame(frame);
-window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, musicState, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };
+window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, musicState, micState, get ep() { return ep; }, set endIn(s) { endIn = s; }, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };

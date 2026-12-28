@@ -1,4 +1,5 @@
 // Logique de la douane, sans 3D ni son : jugement des raisons, prison, Super Chats.
+import { breaksRule } from './episode.js';
 import { Game, POLITE, THEMES, danceOf, isRude, norm, shuffled } from '../game.js';
 
 export const DEMO_REASONS = [
@@ -84,21 +85,25 @@ export function theme(text) {
 export const isSmuggling = (s) => SMUGGLING.test(norm(s));
 
 /** Chance de passer : la politesse et une vraie raison comptent le plus. */
-export function chance(text, mode = null) {
+export function chance(text, mode = null, { mood = 'normal', rule = 'none' } = {}) {
+  if (mood === 'crazy') return 0.5;
   const t = norm(text);
   let p = t.trim().length < 4 ? 0.05 : 0.25;
   if (POLITE.test(t)) p += 0.25;
   if (!['Poli', null].includes(theme(text))) p += 0.3;
   if (mode === 'santa' || mode === 'disco') p += 0.15;
-  return Math.min(p, 0.9);
+  if (rule !== 'none') p += 0.2; // règle du live respectée
+  p += { kind: 0.25, strict: -0.2 }[mood] || 0;
+  return Math.max(0.05, Math.min(p, 0.9));
 }
 /** « accept », « refuse » ou « jail ». Un Super Chat ou la frontière ouverte font passer d'office, sauf insulte. */
-export function judge(text, mode = null, rand = Math.random, vip = false) {
+export function judge(text, mode = null, rand = Math.random, vip = false, choices = {}) {
   if (isRude(text)) return 'jail';
   if (vip || mode === 'open') return 'accept';
   if (isSmuggling(text)) return 'jail';
   if (mode === 'disco' && danceOf(text)) return 'accept';
-  return rand() < chance(text, mode) ? 'accept' : 'refuse';
+  if (breaksRule(choices.rule, text)) return 'refuse';
+  return rand() < chance(text, mode, choices) ? 'accept' : 'refuse';
 }
 
 /** Super Chat : 1 = coupe-file, 2 = tsunami (dès 5), 3 = chef de la douane (dès 10). */
@@ -144,6 +149,7 @@ export class Border extends Game {
   constructor() {
     super();
     this.stats = { accept: 0, refuse: 0, jail: 0 };
+    this.choices = {}; // humeur et règle du live
   }
   /** Un message = une voiture. Un Super Chat passe devant ceux qui n'ont rien payé. */
   add(name, text, paid = null) {
@@ -159,7 +165,7 @@ export class Border extends Game {
     return guest;
   }
   decide(guest, mode, rand) {
-    const verdict = judge(guest.raw, mode, rand, guest.level > 0);
+    const verdict = judge(guest.raw, mode, rand, guest.level > 0, this.choices);
     this.stats[verdict]++;
     this.streak = verdict === 'accept' ? this.streak + 1 : 0;
     return verdict;

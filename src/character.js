@@ -101,7 +101,7 @@ const faceMat = (mood) => cached(faces, mood, () => {
 });
 const faceGeo = new THREE.PlaneGeometry(0.52, 0.52);
 
-function hairdo(head, l) {
+export function hairdo(head, l) {
   const h = l.hair;
   if (l.style === 'cap') {
     box(head, 0.64, 0.2, 0.62, l.cap, 0, 0.6, 0);
