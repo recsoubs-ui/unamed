@@ -49,14 +49,14 @@ export async function unlock(rate = 1) {
   // Sans enregistrements (page d'essai), inutile de demander tous les fichiers
   const lines = Object.keys(VOICE).flatMap((id) => clips(id).map((url) => [id, url]));
   if (!(await keep(...lines.shift()))) return;
-  for (const id of [...REAL, ...EXTRA]) loadTo(sounds, id, `sfx/${id}.mp3`);
+  for (const id of [...REAL, ...EXTRA]) loadTo(sounds, id.replace(/-\d$/, ''), `sfx/${id}.mp3`); // « huss-2 » : deuxième version de « huss »
   for (const line of lines) keep(...line);
   for (const cast of CASTS) for (const r of [...cast.happy, ...cast.sad]) keep(r.id, `voice/${r.id}-1.mp3`);
 }
 /** Après un appel ou un passage dans une autre application, l'iPhone laisse le son en pause. */
 export const resume = () => ctx?.state !== 'running' && ctx?.resume();
 
-const REAL = ['doudou', 'sixseven', 'dance', 'shrink', 'ice', 'rocket', 'spin', 'cash', 'cheer', 'crowd', 'aww', 'buzz', 'ding', 'steps', 'stamp', 'siren', 'fanfare', 'boom', 'whoosh'];
+const REAL = ['doudou', 'sixseven', 'huss', 'tchiki', 'doudou-2', 'sixseven-2', 'huss-2', 'tchiki-2', 'dance', 'shrink', 'ice', 'rocket', 'spin', 'cash', 'cheer', 'crowd', 'aww', 'buzz', 'ding', 'steps', 'stamp', 'siren', 'fanfare', 'boom', 'whoosh'];
 const takes = {}; // id -> ArrayBuffer[] : répliques enregistrées, décodées seulement au moment de les dire (mémoire du téléphone)
 const sounds = {}; // id -> AudioBuffer[] : bruitages enregistrés
 async function keep(id, url) {
@@ -109,6 +109,8 @@ function real(id, options) {
   return true;
 }
 const wait = (s) => new Promise((resolve) => setTimeout(resolve, (s * 1000) / speed));
+/** L'enregistrement est chargé (sinon c'est la voix du navigateur qui parlerait). */
+export const loaded = (id) => !!takes[id]?.length;
 const takeOf = (id) => takes[id]?.[Math.floor(Math.random() * takes[id].length)];
 // --- Musique de fond ---
 let tune = null; // réglage de volume de la musique, une fois chargée
@@ -373,7 +375,8 @@ export const sfx = {
 /** Joue le son d'une danse (« doudou », « sixseven » ou « dance ») ; renvoie sa durée en secondes. */
 export function dance(id = 'dance') {
   if (ctx && sounds[id]) {
-    const dur = playBuffer(sounds[id][0], { max: 7 });
+    const list = sounds[id];
+    const dur = playBuffer(list[Math.floor(Math.random() * list.length)], { max: 7 });
     under(wait(dur), 0); // la danse a sa propre musique
     return dur;
   }

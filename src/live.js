@@ -3,9 +3,9 @@ import { $, setText, SPEED } from './stage.js';
 import { unlock, resume, useNatural } from './audio.js';
 
 /**
- * run : lance la partie ; onMessage : reçoit chaque message ; onLive : un live est trouvé (identifiant) ; onWait : la chaîne n'est pas encore en direct ; api : chemin vers la racine du site.
+ * run : lance la partie ; onMessage : reçoit chaque message ; onLive : un live est trouvé (identifiant) ; onLikes : nombre de likes du live ; onWait : la chaîne n'est pas encore en direct ; api : chemin vers la racine du site.
  */
-export function setupLive({ run, onMessage, onLive = () => {}, onWait = () => {}, api = '' }) {
+export function setupLive({ run, onMessage, onLive = () => {}, onWait = () => {}, onLikes = () => {}, api = '' }) {
   const state = { started: false };
   let live = false; // vrai chat branché
   let seen = false; // un live a déjà été trouvé depuis l'ouverture de la page
@@ -49,6 +49,7 @@ export function setupLive({ run, onMessage, onLive = () => {}, onWait = () => {}
         fails = 0;
         after = data.next;
         onStatus(data.status);
+        if (Number.isFinite(data.likes)) onLikes(data.likes);
         data.messages.forEach(onMessage);
       } catch (e) {
         if (mine !== link) return;

@@ -66,7 +66,7 @@ dd { color: #16130f; font-size: 3.1cqw; line-height: 1.25; overflow: hidden; dis
 /* Grand titre des danses et des départs, comme dans la vidéo */
 #shout { left: 0; right: 0; top: 20.5cqh; z-index: 5; text-align: center; white-space: nowrap; rotate: -5deg; font-size: 12.4cqw; line-height: 1.1; color: var(--c, #9be22d); -webkit-text-stroke: 2.6cqw #1f1a4a; paint-order: stroke fill; filter: drop-shadow(0 1.1cqw 0 #0d0b26); }
 #shout span { display: inline-block; animation: wave .8s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.13s); }
-.lime { --c: #9be22d; } .pinky { --c: #ff4fa8; font-size: 10.6cqw !important; } .violet { --c: #c77dff; } .icy { --c: #8fe3ff; } .hot { --c: #ff8a1f; font-size: 11.6cqw !important; }
+.lime { --c: #9be22d; } .pinky { --c: #ff4fa8; font-size: 10.6cqw !important; } .violet { --c: #c77dff; } .icy { --c: #8fe3ff; } .hot { --c: #ff8a1f; font-size: 11.6cqw !important; } .husky { --c: #ffd43b; font-size: 9.6cqw !important; }
 @keyframes wave { from { translate: 0 -1.1cqw; rotate: -3deg; } to { translate: 0 1.1cqw; rotate: 3deg; } }
 @keyframes stamp { from { scale: 2.6; opacity: .1; } }
 

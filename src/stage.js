@@ -34,7 +34,7 @@ export function shout(text, cls = '') {
   }));
   if (text) slam(el);
 }
-export const DANCES = { doudou: ['ALLÔ DOUDOU !', 'pinky'], sixseven: ['SIX SEVEN !', 'lime'] };
+export const DANCES = { doudou: ['ALLÔ DOUDOU !', 'pinky'], sixseven: ['SIX SEVEN !', 'lime'], huss: ['HUSS HUSS HUSS !', 'husky'], tchiki: ['TCHIKI BRR !', 'hot'] };
 /** Bandeau d'événement qui traverse l'écran. */
 export function banner(title, cls) {
   const el = $('event');
