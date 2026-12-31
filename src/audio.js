@@ -25,12 +25,23 @@ window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
 
 const session = (type) => { try { navigator.audioSession.type = type; } catch { /* autre navigateur */ } };
 
+let out = null; // sortie commune, avec limiteur : voix et bruitages ensemble ne grésillent plus
+function open() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const limit = ctx.createDynamicsCompressor();
+  Object.entries({ threshold: -6, knee: 0, ratio: 20, attack: 0.002, release: 0.12 }).forEach(([k, v]) => (limit[k].value = v));
+  out = limit;
+  const trim = ctx.createGain();
+  trim.gain.value = 0.68; // annule le gain que le navigateur ajoute après le limiteur
+  limit.connect(trim).connect(ctx.destination);
+}
 /** À appeler dans un clic : les navigateurs mobiles bloquent le son sinon. */
 export async function unlock(rate = 1) {
   speed = rate;
   // iPhone : le son du jeu sort même quand le bouton silencieux est activé
   if (!mic) session('playback');
-  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+  open();
   ctx.resume();
   try {
     window.speechSynthesis?.speak(new SpeechSynthesisUtterance(' '));
@@ -74,7 +85,7 @@ async function loadTo(store, id, url) {
   }
 }
 /** Joue un extrait ; renvoie sa durée en secondes. */
-function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0, robot = false } = {}) {
+function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0 } = {}) {
   const src = ctx.createBufferSource();
   const g = ctx.createGain();
   const t = ctx.currentTime + at;
@@ -86,19 +97,7 @@ function playBuffer(buf, { vol = 1, rate = 1, at = 0, max = 0, robot = false } =
     g.gain.setValueAtTime(vol, t + dur - 0.4);
     g.gain.linearRampToValueAtTime(0.0001, t + dur);
   }
-  src.connect(g).connect(ctx.destination);
-  if (robot) {
-    // Voix d'extraterrestre : la voix tremble très vite, par-dessus une version normale plus faible
-    const buzz = ctx.createGain();
-    const lfo = ctx.createOscillator();
-    buzz.gain.value = 0;
-    lfo.frequency.value = 52;
-    g.gain.value = vol * 0.45;
-    src.connect(buzz).connect(ctx.destination);
-    lfo.connect(buzz.gain);
-    lfo.start(t);
-    lfo.stop(t + dur);
-  }
+  src.connect(g).connect(out);
   src.start(t);
   if (max) src.stop(t + dur);
   return dur;
@@ -129,7 +128,12 @@ export async function music(url, loop) {
     Object.assign(src, { loop: true, loopStart: loop[0], loopEnd: loop[1] });
     tune = ctx.createGain();
     tune.gain.value = 0;
-    src.connect(tune).connect(ctx.destination);
+    // Aigus adoucis : ils couvraient les voix et les tampons
+    const soft = ctx.createBiquadFilter();
+    Object.assign(soft, { type: 'highshelf' });
+    soft.frequency.value = 3000;
+    soft.gain.value = -9;
+    src.connect(soft).connect(tune).connect(out);
     src.playbackRate.value = tempo;
     tuneSrc = src;
     src.start();
@@ -138,7 +142,7 @@ export async function music(url, loop) {
 }
 /** Volume de la musique, de 0 à 1. */
 export function musicVolume(v) {
-  tuneVol = v * 0.6; // à fond, elle reste sous les voix
+  tuneVol = v * 0.42; // à fond, elle reste sous les voix
   settle();
 }
 /** Vitesse de la musique : 1 = normale. */
@@ -158,9 +162,11 @@ function under(promise, level = 0.35) {
   promise.then(back, back);
   return promise;
 }
+/** Presque plus de musique pendant `s` secondes : le blanc avant le verdict. */
+export const suspense = (s) => under(wait(s), 0.08);
 export const musicState = () => ({ playing: !!tune, level: level(), full: tuneVol });
 
-/** Réplique enregistrée du personnage principal, une des prises au hasard ; options : rate, robot. */
+/** Réplique enregistrée du personnage principal, une des prises au hasard ; options : rate. */
 export const say = (id, options) => under(sayNow(id, options));
 async function sayNow(id, options) {
   const mp3 = takeOf(id);
@@ -177,7 +183,7 @@ const SAFARI = 'audioSession' in navigator;
  * ended : le téléphone a coupé le micro ; mute : le micro est ouvert mais muet ; howl : larsen arrêté.
  */
 export async function micOn({ level: onLevel, ended, mute, howl }) {
-  ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+  open();
   ctx.resume();
   // iPhone : écouter et parler en même temps demande ce mode, sinon le jeu devient muet
   session('play-and-record');
@@ -200,7 +206,7 @@ export async function micOn({ level: onLevel, ended, mute, howl }) {
   ear.smoothingTimeConstant = 0.2;
   gate.gain.value = 0;
   src.connect(ear);
-  src.connect(gate).connect(limit).connect(ctx.destination);
+  src.connect(gate).connect(limit).connect(out);
   const wave = new Float32Array(ear.fftSize);
   const bins = new Uint8Array(ear.frequencyBinCount);
   const h = { level: 0.4 }; // la musique baisse pendant que le streamer parle
@@ -272,7 +278,7 @@ function tone(type, from, to, dur, vol, at = 0) {
   o.frequency.linearRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(ctx.destination);
+  o.connect(g).connect(out);
   o.start(t);
   o.stop(t + dur);
 }
@@ -289,7 +295,7 @@ function noise(freq, dur, vol, at = 0) {
   f.frequency.value = freq;
   const g = ctx.createGain();
   g.gain.value = vol;
-  src.connect(f).connect(g).connect(ctx.destination);
+  src.connect(f).connect(g).connect(out);
   src.start(t);
 }
 
@@ -383,7 +389,7 @@ export function dance(id = 'dance') {
 /** Timbre au hasard pour chaque visiteur : une troupe (femme ou homme) et une hauteur de voix. */
 export function guestVoice(woman) {
   const cast = CASTS.filter((c) => c.woman === woman);
-  return { cast: cast[Math.floor(Math.random() * cast.length)], rate: 0.93 + Math.random() * 0.2, pitch: 1 + Math.random() * 0.6 };
+  return { cast: cast[Math.floor(Math.random() * cast.length)], rate: 0.97 + Math.random() * 0.08, pitch: 1 + Math.random() * 0.2 };
 }
 let natural = false;
 export const useNatural = (on) => (natural = on);

@@ -1,15 +1,14 @@
-// Partagé par les jeux : fenêtre de réglages, connexion au chat du live, démo, plein écran.
+// Partagé par les jeux : fenêtre de réglages, connexion au chat du live, plein écran.
 import { $, setText, SPEED } from './stage.js';
 import { unlock, resume, useNatural } from './audio.js';
 
 /**
- * run : lance la partie ; onMessage : reçoit chaque message ; waiting : longueur de la file ;
- * demo : invente un message ; onLive : un live est trouvé (identifiant) ; api : chemin vers la racine du site.
+ * run : lance la partie ; onMessage : reçoit chaque message ; onLive : un live est trouvé (identifiant) ; onWait : la chaîne n'est pas encore en direct ; api : chemin vers la racine du site.
  */
-export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () => {}, api = '' }) {
+export function setupLive({ run, onMessage, onLive = () => {}, onWait = () => {}, api = '' }) {
   const state = { started: false };
-  let demoTimer = null;
   let live = false; // vrai chat branché
+  let seen = false; // un live a déjà été trouvé depuis l'ouverture de la page
   function onStatus({ state: s, info, videoId }) {
     const was = live;
     live = s === 'live' || (live && s === 'retry');
@@ -17,7 +16,10 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () =
     setText($('status'), info || '');
     $('status').className = live && !bad ? 'ok' : bad ? 'bad' : '';
     $('gear').classList.toggle('bad', bad); // engrenage rouge : le chat est coupé
+    document.body.classList.toggle('direct', live);
+    if (s === 'waiting' && !seen) onWait();
     if (live && !was) {
+      seen = true;
       $('panel').close();
       if (videoId) onLive(videoId);
     }
@@ -61,12 +63,6 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () =
     setTimeout(() => c.abort(), ms);
     return c.signal;
   }
-  function demo(on) {
-    clearTimeout(demoTimer);
-    if (!on) return;
-    if (waiting() < 12) onMessage(invent());
-    demoTimer = setTimeout(() => demo(true), ((waiting() < 3 ? 1200 : 4500) + Math.random() * 2500) / SPEED);
-  }
   async function start() {
     if (!state.started) {
       await unlock(SPEED);
@@ -79,7 +75,6 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () =
     $('zones').hidden = !$('showzones').checked;
     $('chatbar').hidden = !$('play').checked;
     connect(source);
-    demo($('demo').checked);
   }
   // iPhone : aucun site n'a le droit de cacher les barres du navigateur ; seule l'icône de l'écran d'accueil le permet
   const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
@@ -105,7 +100,7 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () =
     $('say').value = '';
     $('say').blur();
   });
-  $('source').addEventListener('input', () => ($('demo').checked = $('play').checked = !$('source').value.trim()));
+  $('source').addEventListener('input', () => ($('play').checked = !$('source').value.trim()));
   $('gear').addEventListener('click', () => $('panel').showModal());
   $('panel').addEventListener('cancel', (e) => !state.started && e.preventDefault());
 
@@ -120,13 +115,13 @@ export function setupLive({ run, onMessage, waiting, demo: invent, onLive = () =
   wake();
 
   try { $('source').value = localStorage.getItem('source') || ''; } catch { /* stockage bloqué */ }
-  $('demo').checked = $('play').checked = !$('source').value;
+  $('play').checked = !$('source').value;
   fetch(`${api}api/health`).then((r) => (r.ok ? r.json().catch(() => null) : null)).then((j) => {
     if (j?.ok) return useNatural(j.voice);
-    // Page affichée dans claude.ai : YouTube y est bloqué, seule la démo est possible
+    // Page affichée dans claude.ai : YouTube y est bloqué, seul le champ de texte du jeu marche
     $('source').closest('label').hidden = true;
     $('source').value = '';
-    $('demo').checked = $('play').checked = true;
+    $('play').checked = true;
     setText($('status'), 'Page d’essai. Pour brancher ton live, ouvre demande-argent.onrender.com.');
   }, () => { /* réseau coupé un instant : on garde le champ du lien */ });
   $('panel').showModal();

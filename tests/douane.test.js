@@ -51,6 +51,11 @@ test('Super Chat : passe devant, dans l’ordre des paiements, et entre d’offi
   assert.equal(g.decide(g.next(), null, () => 0.99), 'accept');
   assert.equal(g.add('E', '   '), null);
 });
+test('les robots du chat ne prennent pas de place dans la file', () => {
+  const g = new Border();
+  for (const n of ['@nightbot', 'Nightbot', 'StreamElements', 'Streamlabs']) assert.equal(g.add(n, 'Abonne-toi !'), null, n);
+  assert.ok(g.add('@nightbotte', 'je viens voir mamie'));
+});
 test('une danse suffit en soirée disco', () => assert.equal(judge('67', 'disco', () => 0.99), 'accept'));
 test('le douanier a un salut et des phrases variées dans chaque mode', () => {
   for (const m of [null, 'santa', 'open', 'alien', 'disco']) for (let i = 0; i < 40; i++) assert.ok(VOICE[greetLine(m, 50)], m);

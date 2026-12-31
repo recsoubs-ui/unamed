@@ -23,8 +23,7 @@ export function shuffled(list, rand = Math.random) {
   };
 }
 
-// --- Faux spectateurs du mode démo ---
-export const DEMO_NAMES = ['@Lucas', '@Ines_77', '@KarimDZ', '@Chloe.mp4', '@Yasmine', '@LeoGamer', '@MaxLeBoss', '@Jade', '@Rayan93', '@Emma_xx', '@Adam_pro', '@Manon', '@Noah', '@Mehdi', '@Sofia', '@Tom_tom', '@Lina', '@Hugo.zz', '@Camille', '@Enzo', '@Zoe_lol', '@Nathan_off', '@Sarah_lpb', '@Bilal'];
+// --- Exemples de messages, pour les tests ---
 export const DEMO_EXCUSES = [
   "Bonjour, c'est pour mon cadeau de Noël, s'il vous plaît",
   "Je voudrais offrir des fleurs à ma maman",
@@ -153,6 +152,9 @@ export function handle(name) {
   return n.startsWith('@') ? n : `@${n}`;
 }
 
+/** Robots de modération du chat : ils ne doivent pas prendre une place dans la file. */
+export const isBot = (name) => /^@?(nightbot|streamelements|streamlabs|moobot|fossabot|wizebot|botrix\w*)$/i.test(String(name || '').trim());
+
 export class Game {
   constructor() {
     this.stats = { accept: 0, refuse: 0, remark: 0 };
@@ -164,7 +166,7 @@ export class Game {
   /** Un message du chat = un nouveau personnage dans la file. Renvoie null si le message est vide. */
   add(name, text) {
     const t = String(text || '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
-    if (!t || this.waiting.length >= MAX_WAITING) return null;
+    if (!t || isBot(name) || this.waiting.length >= MAX_WAITING) return null;
     const guest = { name: handle(name), raw: t.slice(0, 140), text: clean(t.slice(0, 140)) };
     this.waiting.push(guest);
     return guest;

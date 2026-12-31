@@ -30,7 +30,7 @@ try {
   // --- Thèmes et choix ---
   check('écran habituel au départ', (await text('#title')) === 'PASSE LA DOUANE' && (await text('#cta')) === 'ÉCRIS TA RAISON DANS LE CHAT !');
   await chip('.themes', 'Pirates');
-  check('thème Pirates : titre, douanier, pluie', await page.evaluate(() => document.getElementById('title').textContent === 'DOUANE DES PIRATES' && window.game.world.costume === 'pirate' && window.game.world.weather.kind === 'rain'));
+  check('thème Pirates : titre, douanier, plein jour', await page.evaluate(() => document.getElementById('title').textContent === 'DOUANE DES PIRATES' && window.game.world.costume === 'pirate' && window.game.world.weather.kind === 'none'));
   for (const t of ['Far West', 'Royaume', 'Espace', 'Grand froid', 'Bonbon', 'Nuit magique', 'Futur', 'La ferme', 'Vieux film', 'Chaos']) await chip('.themes', t);
   for (let i = 0; i < 12; i++) await page.click('#mix');
   const all = await page.$$eval('#episode .chip', (b) => { b.forEach((x) => x.click()); return b.length; });
@@ -48,11 +48,12 @@ try {
   // --- Une règle, un objectif, une fin ---
   await chip('.themes', 'Royaume');
   await chip('#ep-goal', '50 habitants');
-  await page.evaluate(() => { document.getElementById('demo').checked = false; });
-  await page.click('#setup button'); // « Appliquer » : arrête la démo
+  await chip('#ep-rule', 'Être poli');
+  await page.click('#setup button'); // « Appliquer »
   await close();
   await page.evaluate(() => { window.game.game.waiting.length = 0; });
   await until(() => !window.game.front && !window.game.mode);
+  await page.evaluate(() => { const g = window.game.game; const d = g.decide.bind(g); g.decide = (a, m) => d(a, m, () => 0.99); }); // malchance : refusé
   await page.evaluate(() => window.game.onMessage({ name: '@Malpoli', text: 'je veux entrer' }));
   await until(() => /politesse/.test(document.getElementById('talk').textContent));
   check('règle « être poli » : refusé avec la bonne raison', /^ROI/.test(await text('#talk')), await text('#talk'));
