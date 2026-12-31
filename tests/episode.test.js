@@ -64,14 +64,10 @@ test('mode aléatoire : 400 lives de suite, chacun différent du précédent', (
     assert.ok(ep.events.length >= 2 && ep.events.length <= 4 && new Set(ep.events).size === ep.events.length, String(ep.events));
     assert.notDeepEqual(ep.events, past.events);
     assert.ok(ep.goal !== 'none' && ep.goal !== past.goal);
-    assert.ok(ep.scenario !== 'none' && !past.scenarios?.includes(ep.scenario));
-    assert.ok(!(ep.goal === 'refuse100' && ['evasion', 'proces', 'contrebande'].includes(ep.scenario)), 'objectif impossible');
-    assert.deepEqual([ep.length, ep.pace], ['m60', 'live']);
+    assert.deepEqual([ep.length, ep.pace], ['m60', 'rare']);
     assert.equal(ep.rule, 'none');
     assert.ok(!['night', 'storm', 'red'].includes(ep.sky) && ep.image !== 'bw', `${r.theme} : image sombre`);
-    const next = randomLive(ep, past, Math.random, ep.scenario); // bouton « Tirer un autre live »
-    assert.notEqual(next.ep.scenario, ep.scenario);
-    past = { theme: r.theme, events: ep.events, goal: ep.goal, scenarios: [ep.scenario, ...(past.scenarios || [])].slice(0, 3) };
+    past = { theme: r.theme, events: ep.events, goal: ep.goal };
   }
 });
 test('le Père Noël ne vient que du 1er au 25 décembre', () => {
@@ -87,7 +83,7 @@ test('au moins 4 acceptés sur 10, jamais plus de 7, avec ou sans règle', () =>
 });
 test('les surprises ne dépendent pas du thème', () => {
   const seen = new Set();
-  for (let i = 0; i < 2000; i++) { const r = randomLive(defaults(), {}, Math.random, null, NOEL); if (r.theme === 'western') r.ep.events.forEach((e) => seen.add(e)); }
+  for (let i = 0; i < 2000; i++) { const r = randomLive(defaults(), {}, Math.random, NOEL); if (r.theme === 'western') r.ep.events.forEach((e) => seen.add(e)); }
   assert.deepEqual([...seen].sort(), keys('events').sort());
 });
 test('titre et miniature : un par scénario, dans les limites de YouTube', () => {

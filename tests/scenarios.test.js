@@ -2,14 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Border } from '../src/douane/game.js';
-import { GROUPS } from '../src/douane/episode.js';
-import { Poll, SCENARIOS, SECRETS, Wishes, createScene } from '../src/douane/scenarios.js';
+import { GROUPS, repair } from '../src/douane/episode.js';
+import { SCENARIOS, SECRETS, createScene } from '../src/douane/scenarios.js';
 
-const officers = GROUPS.find((g) => g.id === 'officer').list;
 function setup(id, rand = Math.random) {
   const game = new Border();
   game.choices = { mood: 'normal', rule: 'none' };
-  const scene = (game.scene = createScene(id, { officers }, rand));
+  const scene = (game.scene = createScene(id, rand));
   return { game, scene, say: (n, t, paid) => game.add(`TEST_${n}`, t, paid), wait: (s) => { for (let i = 0; i < s * 4; i++) scene.tick(0.25, game); }, news: () => scene.news.splice(0) };
 }
 const REFUSE = () => 0.99;
@@ -20,98 +19,6 @@ test('chaque scénario proposé existe, avec une règle et une commande', () => 
     assert.ok(v.rule && /ÉCRIS/.test(v.command), id);
   }
   assert.equal(createScene('none'), null);
-});
-test('vote : une voix par personne, la dernière compte ; égalité prolongée une fois', () => {
-  const p = new Poll([{ id: 'a' }, { id: 'b' }], 10);
-  p.add('@TEST_A', 'a'); p.add('TEST_a', 'b'); p.add('TEST_B', 'a');
-  assert.deepEqual([p.count('a'), p.count('b')], [1, 1]);
-  assert.equal(p.tick(10), undefined);
-  p.add('TEST_C', 'a');
-  assert.equal(p.tick(15), 'a');
-});
-test('sans vote, le scénario attend ; le premier vote laisse 10 s aux autres', () => {
-  const p = new Poll([{ id: 'a' }, { id: 'b' }], 10);
-  assert.equal(p.tick(5000), undefined);
-  assert.equal(p.view().late, true);
-  p.add('TEST_A', 'b');
-  assert.equal(p.tick(9), undefined);
-  assert.equal(p.tick(2), 'b');
-});
-test('évasion : les refusés vont en prison, le chat libère ou bloque', () => {
-  const { game, scene, say, wait, news } = setup('evasion');
-  wait(300);
-  assert.equal(scene.poll, null); // personne en prison : rien ne se passe
-  for (const n of ['A', 'B']) {
-    say(n, 'zut alors');
-    const g = game.next();
-    assert.equal(game.decide(g, null, REFUSE), 'jail');
-    scene.after(g, 'jail');
-  }
-  wait(10);
-  assert.match(scene.view().rule, /@TEST_A TENTE/);
-  wait(600);
-  assert.equal(news().length, 0); // aucun vote : le prisonnier attend
-  assert.equal(say('C', 'LIBÈRE !!'), null);
-  say('D', 'libère-le'); say('E', 'bloque'); say('A', 'bloque'); // A est le prisonnier : sa voix ne compte pas
-  assert.deepEqual(scene.view().bars, [{ label: 'LIBÈRE', n: 2 }, { label: 'BLOQUE', n: 1 }]);
-  wait(12);
-  assert.deepEqual(news().map((n) => [n.title, n.freed]), [['🔓 @TEST_A EST LIBRE !', 1]]);
-  wait(21);
-  say('C', 'bloquez'); wait(41);
-  assert.match(news()[0].title, /@TEST_B RESTE EN PRISON/);
-  assert.ok(say('F', 'je viens libérer mon chat de la prison')); // une vraie raison crée une voiture
-});
-test('grève : la file est bloquée, le chat élit un autre douanier', () => {
-  const { game, scene, say, wait, news } = setup('greve');
-  assert.ok(scene.blocked(game, null));
-  assert.ok(!scene.blocked(game, 'santa'));
-  wait(1000);
-  assert.ok(scene.blocked(game, null)); // personne n'écrit : le jeu attend
-  const wanted = scene.team[1];
-  say('A', '2'); say('B', ' 2 !'); say('C', '1'); wait(12);
-  assert.equal(scene.boss, wanted);
-  assert.equal(news()[0].boss, 1);
-  assert.ok(!scene.blocked(game, null));
-  for (let i = 0; i < 8; i++) scene.after();
-  assert.ok(scene.blocked(game, null));
-  assert.ok(scene.team.every((t) => t.officer !== wanted.officer));
-  say('D', 'bonjour'); wait(101); // une voiture attend et personne ne vote : l'ancien douanier dépanne
-  assert.ok(!scene.blocked(game, null));
-  assert.equal(scene.boss, wanted);
-});
-test('procès : le verdict est celui du chat', () => {
-  for (const [votes, verdict] of [[['coupable', 'COUPABLE !', 'innocent'], 'jail'], [['innocente', 'pas coupable', 'coupable'], 'accept'], [['non coupable'], 'accept'], [['coupable', 'innocent'], 'refuse'], [[], 'refuse']]) {
-    const { game, scene, say, wait } = setup('proces');
-    say('ACCUSE', 'je passe');
-    const g = game.next();
-    scene.open(g);
-    votes.forEach((t, i) => assert.equal(say(i, t), null));
-    say('ACCUSE', 'innocent'); // l'accusé ne vote pas
-    wait(80);
-    assert.equal(scene.poll, null);
-    assert.equal(game.decide(g, null, REFUSE), verdict, String(votes));
-  }
-});
-test('contrebande : trois voitures, un indice vrai, le bon coffre', () => {
-  for (let i = 0; i < 200; i++) {
-    const { game, scene, say, wait, news } = setup('contrebande');
-    say('Ines_77', 'bonjour'); say('Karim', 'je viens voir la mer avec toute ma famille'); wait(5);
-    assert.ok(scene.blocked(game, null) && !scene.poll);
-    say('MaxLeGrandBoss', 'on peut passer ?'); wait(1);
-    const [good, bad] = [scene.guilty, (scene.guilty + 1) % 3];
-    const thief = scene.suspects[good];
-    say('X', String((i % 2 ? good : bad) + 1)); wait(46);
-    const out = [game.next(), game.next(), game.next()].map((g) => [g, game.decide(g, null, REFUSE)]);
-    assert.equal(out.find(([g]) => g === thief)[1], i % 2 ? 'jail' : 'accept');
-    assert.equal(out.filter(([, v]) => v === 'refuse').length, i % 2 ? 0 : 1);
-    assert.equal(news()[0].good, i % 2 === 1);
-    assert.equal(scene.scores.get('@TEST_X'), i % 2 ? 1 : undefined);
-  }
-});
-test('contrebande : une voiture seule n’attend pas pour toujours', () => {
-  const { game, scene, say, wait } = setup('contrebande');
-  say('A', 'bonjour'); wait(61);
-  assert.ok(!scene.blocked(game, null));
 });
 test('juge corrompu : seule la règle secrète compte, et le chat peut la trouver', () => {
   const EX = ['j’ai 3 chats', 'je peux ?', 'salut 😊', 'bonjour', 'je viens de très loin pour voir la mer avec eux', 'mon chien', 'une pizza', 'BONJOUR LA DOUANE', 'merci bien', 'un cadeau'];
@@ -153,15 +60,16 @@ test('gros mot dans un pseudo : jamais affiché par un scénario', () => {
   scene.hear('connard', 'règle chiffre');
   assert.ok(!/connard/i.test(news()[0].title));
 });
-test('surprise : la plus réclamée, une voix par personne, rien sans message', () => {
-  const w = new Wishes(() => 0);
-  assert.equal(w.pick(['sheep', 'alien']), null);
-  for (let i = 0; i < 9; i++) w.hear('TEST_A', 'un alien !');
-  w.hear('TEST_B', 'des moutons'); w.hear('TEST_C', 'mouton');
-  assert.deepEqual(w.pick(['alien', 'sheep']), { id: 'sheep', fans: 2 });
-  assert.equal(w.pick(['alien', 'sheep']), null); // compteur remis à zéro
-  w.hear('TEST_A', 'coupable'); // un vote compte aussi
-  assert.deepEqual(w.pick(['alien', 'chase']), { id: 'chase', fans: 1 });
-  w.hear('TEST_A', 'police');
-  assert.equal(w.pick(['alien', 'chase'], 'chase').id, 'alien'); // jamais deux fois la même de suite
+test('le chat ne décide plus : ni scénario à vote, ni surprise au choix, même dans d’anciens réglages', () => {
+  assert.deepEqual(Object.keys(SCENARIOS), ['none', 'juge']);
+  assert.ok(!('live' in GROUPS.find((g) => g.id === 'pace').list));
+  for (const scenario of ['evasion', 'greve', 'proces', 'contrebande']) {
+    const ep = repair({ scenario, pace: 'live' });
+    assert.deepEqual([ep.scenario, ep.pace], ['none', 'normal']);
+  }
+  const game = new Border();
+  game.add('TEST_A', 'je passe');
+  const guest = game.next();
+  for (const [n, t] of [['B', 'coupable'], ['C', 'prison'], ['D', 'non']]) game.add(`TEST_${n}`, t);
+  assert.equal(game.decide(guest, null, () => 0), 'accept');
 });
