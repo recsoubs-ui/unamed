@@ -31,7 +31,7 @@ try {
   // Hasard fixé : une bonne raison polie passe, le reste est refusé
   await page.evaluate(() => { const g = window.game.game; const d = g.decide.bind(g); g.decide = (a, m) => d(a, m, () => 0.6); });
   await page.type('#source', '@moi');
-  check('démo décochée quand un live est indiqué', !(await page.$eval('#demo', (e) => e.checked)));
+  check('aucun réglage de faux spectateurs', !(await page.$('#demo')));
   await page.click('#setup button');
 
   await until(() => document.getElementById('talk').classList.contains('driver') && document.getElementById('talk').textContent.includes('cadeau'));
@@ -81,11 +81,22 @@ try {
   });
   await until(() => window.game.front?.tag.textContent.startsWith('@Riche') || window.game.game.waiting[0]?.name === '@Riche');
   check('Super Chat devant tout le monde', true);
-  await until(() => window.game.world.wave.visible);
-  check('Super Chat 10 € : nom sur la cabine puis tsunami', await page.evaluate(() => !!window.game.world.nameplate));
+  // Une surprise au hasard peut lancer sa propre vague avant : on attend celle du Super Chat
+  await until(() => window.game.world.wave.visible && window.game.world.nameplate);
+  check('Super Chat 10 € : nom sur la cabine puis tsunami', true);
   await until(() => !window.game.world.wave.visible && window.game.game.waiting.length === 0);
   check('tsunami : toute la file est acceptée', Number(await text('#n-accept')) >= 4, await text('#n-accept'));
   await until(() => !window.game.front && !window.game.world.open);
+  // Une vague surprise ne doit pas emporter un Super Chat avant son tour
+  await page.evaluate(() => {
+    window.game.world.setChief('Personne');
+    window.__plate = window.game.world.nameplate;
+    window.game.regie({ start: 'giant' });
+    for (const [name, t, paid] of [['@Devant', 'bonjour'], ['@Vip', 'coucou', '10,00 €'], ['@Derriere', 'bonjour']]) window.game.onMessage({ name, text: t, paid });
+  });
+  await until(() => window.game.world.nameplate !== window.__plate);
+  check('vague surprise : le Super Chat garde son tour', true);
+  await until(() => window.game.game.waiting.length === 0 && !window.game.front && !window.game.world.open && !window.game.world.wave.visible);
   // Tsunami géant à 300 personnes en attente
   const before = await page.evaluate(() => { const n = window.game.game.stats.accept; for (let i = 0; i < 301; i++) window.game.onMessage({ name: `@Spectateur${i}`, text: 'bonjour' }); return n; });
   await until(() => !document.getElementById('names').hidden);
