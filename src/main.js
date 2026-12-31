@@ -1,7 +1,7 @@
 // Assemble tout : chat -> file d'attente -> riche -> verdict.
 import '@fontsource/montserrat/latin-900.css';
 import './styles.css';
-import { Game, PRIZES, DEMO_NAMES, DEMO_EXCUSES, THANKS, SULKS, danceOf, justDance, greetLine, replyLine, shuffled } from './game.js';
+import { Game, PRIZES, THANKS, SULKS, danceOf, justDance, greetLine, replyLine, shuffled } from './game.js';
 import { VOICE, CASTS } from './lines.js';
 import { World, SPOT } from './scene.js';
 import { Character, randomLook, drawPortrait } from './character.js';
@@ -36,8 +36,6 @@ const nextSurprise = shuffled(['gold', 'money', 'party', 'thief']);
 const nextThanks = shuffled(THANKS);
 const nextSulk = shuffled(SULKS);
 const nextExit = shuffled(['shrink', 'ice', 'rocket', 'spin']);
-const nextName = shuffled(DEMO_NAMES);
-const nextExcuse = shuffled(DEMO_EXCUSES);
 const euros = (n) => `${n.toLocaleString('fr-FR').replace(/\s/g, ' ')} €`;
 
 // --- Affichage ---
@@ -529,7 +527,7 @@ function frame(now) {
 }
 
 // --- Réglages et chat ---
-const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: nextExcuse() }) });
+const live = setupLive({ run, onMessage });
 
 refresh();
 portrait(null);
