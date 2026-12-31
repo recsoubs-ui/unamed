@@ -4,7 +4,7 @@ import { mat } from '../character.js';
 
 /** top, mid, haze : dégradé du ciel ; town : silhouette au loin ; lit : fenêtres et lampadaires allumés. */
 export const SKIES = {
-  day: { top: '#4a97ee', mid: '#9fcbf5', haze: '#ffe9cf', town: ['#e8cdb4', '#dcbfa8'], cloud: '#ffffffd0', hemi: 0xeaf4ff, sun: 0xfff3dc, power: 2.3 },
+  day: { top: '#1f86f2', mid: '#7cc4ff', haze: '#d9f1ff', town: ['#b7d9f5', '#a3cbed'], cloud: '#ffffffee', hemi: 0xeaf4ff, sun: 0xfff3dc, power: 2.3 },
   sunset: { top: '#5a3f94', mid: '#f2766b', haze: '#ffb35c', town: ['#a8577a', '#94486f'], cloud: '#ffd0a8b0', hemi: 0xffd9c2, sun: 0xffa45c, power: 2.2, orb: '#fff0b0' },
   night: { top: '#0b1236', mid: '#1d2b66', haze: '#34437f', town: ['#1a2350', '#212c60'], cloud: '#6f7fc040', hemi: 0x93a4ec, sun: 0xaebcff, power: 1.15, orb: '#f4f1dc', stars: true, lit: true },
   storm: { top: '#39434f', mid: '#5f6b78', haze: '#8b949c', town: ['#5f6871', '#6a737c'], cloud: '#2f3842c0', hemi: 0xc3d0dc, sun: 0xcdd8e4, power: 1.2, lit: true },
@@ -28,9 +28,9 @@ export function paintSky(c, w, h, s) {
 }
 
 // Les matières du décor sont partagées par couleur : les retrouver suffit pour les repeindre
-const CITY = { grass: 0x7fc65f, leaf: 0x3fa34d, leaf2: 0x57bf5f, walk: 0xc9c3b6, road: 0x343845 };
+const CITY = { grass: 0x62cc4c, leaf: 0x3fa34d, leaf2: 0x57bf5f, walk: 0xc9c3b6, road: 0x343845 };
 const GROUNDS = {
-  city: {},
+  city: { grass: 0x69d048, leaf: 0x2fb148, leaf2: 0x5fd05c, walk: 0xe3dccb, road: 0x565d78 },
   desert: { grass: 0xe3b768, leaf: 0x6f9440, leaf2: 0x8fae52, walk: 0xd9b98a, road: 0x5c5048 },
   snow: { grass: 0xf1f6fb, leaf: 0xd3e6f1, leaf2: 0xffffff, walk: 0xdfe7ee, road: 0x4a5262 },
   autumn: { grass: 0xc9a24a, leaf: 0xd9622b, leaf2: 0xf09a2e },
