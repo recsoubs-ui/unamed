@@ -19,3 +19,5 @@ Deuxième jeu, à l'adresse `/douane/` du même site : chaque message devient un
 En bas des réglages, le panneau « Un live unique à chaque fois » change le thème, le douanier et son humeur, la règle à respecter, le décor, les voitures, les surprises, l'objectif et la fin du live (`src/douane/episode.js`). « Classique » est le jeu habituel. Les choix sont gardés sur le téléphone. Le « Mode aléatoire » tire un autre thème à chaque nouveau live. En bas à droite du jeu, « Activer le micro » mêle la voix du streamer au son du jeu (`src/mic.js`), sans annulation d'écho sur iPhone : il faut des écouteurs.
 
 Voix des messages : modèle Piper `fr_FR-upmc-medium` (CC BY-SA 4.0), lu par sherpa-onnx et téléchargé pendant la construction.
+
+Sur le Mac, une voix plus humaine passe en premier : Supertonic 3 (modèle sous licence OpenRAIL-M), dossier `voix/sherpa-onnx-supertonic-3-tts-int8-2026-05-11`, non versionné (archive du même nom sur la page « tts-models » de k2-fsa/sherpa-onnx). Elle prend 350 Mo de mémoire : trop pour le serveur gratuit, qui garde Piper.
