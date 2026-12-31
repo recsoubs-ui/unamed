@@ -25,6 +25,7 @@
         <li class="o"><b id="n-wait">0</b>EN ATTENTE</li>
       </ul>
       <strong id="shout" hidden></strong>
+      <section id="scene" hidden><small></small><b></b><div></div><p></p><strong></strong></section>
       <p id="cta">ÉCRIS TA <em>RAISON</em> DANS LE CHAT !</p>
       <div id="names" hidden></div>
       <p id="santa" class="pill blue"></p>
@@ -62,6 +63,8 @@
     </form>
     <p id="mic-note" role="status"></p>
     <button id="mic" type="button" aria-pressed="false">🎙️ <span>Activer le micro</span></button>
+    <button id="regie-b" type="button" aria-label="Régie" aria-expanded="false" aria-controls="regie">☰</button>
+    <nav id="regie" aria-label="Régie : déclencher ou stopper une surprise" hidden></nav>
     <button id="gear" aria-label="Réglages">⚙︎</button>
     <dialog id="panel">
       <form id="setup">
@@ -84,7 +87,6 @@
           <label>Volume de la musique
             <input id="volume" type="range" min="0" max="100" value="50" />
           </label>
-          <label class="check"><input id="demo" type="checkbox" checked /> Faux spectateurs (démo)</label>
           <label class="check"><input id="play" type="checkbox" checked /> Barre pour écrire moi-même</label>
           <label class="check"><input id="showzones" type="checkbox" /> Montrer les zones cachées par YouTube</label>
           <label class="check"><input id="showgifts" type="checkbox" /> Montrer le panneau Super Chat</label>
