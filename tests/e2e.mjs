@@ -31,7 +31,7 @@ try {
   // Hasard fixé : 0,6 accepte un message poli avec une bonne raison, refuse le reste ; le gain tiré est le jackpot
   await page.evaluate(() => { const g = window.game.game; const d = g.decide.bind(g); g.decide = (a, m) => d(a, m, () => 0.6); const p = g.prize.bind(g); g.prize = (m) => p(m, () => 0.999); });
   await page.type('#source', '@moi');
-  check('démo décochée quand un live est indiqué', !(await page.$eval('#demo', (e) => e.checked)));
+  check('aucun réglage de faux spectateurs', !(await page.$('#demo')));
   await page.click('#setup button');
 
   await until(() => window.game.game.number === 1 && document.getElementById('bubble').textContent.includes('cadeau'));
