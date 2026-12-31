@@ -17,7 +17,7 @@ export const GROUPS = [
   { id: 'cars', label: '🚗 Les voitures', type: 'one', list: { mix: 'Mélange', gold: 'Dorées', red: 'Rouges', pink: 'Roses', blue: 'Bleues', white: 'Blanches', black: 'Noires' } },
   { id: 'drivers', label: '🧑 Les conducteurs', type: 'one', list: { normal: 'Normaux', costumes: 'Déguisés' } },
   { id: 'events', label: '🎉 Les surprises', type: 'many', list: { santa: 'Père Noël', alien: 'Alien', sheep: 'Moutons', disco: 'Disco', open: 'Frontière ouverte', tsunami: 'Tsunami', chase: 'Course-poursuite' } },
-  { id: 'pace', label: '⏱️ Surprises toutes les…', type: 'one', list: { normal: '2 min environ', rare: '5 min environ', often: '1 min environ', crazy: '30 s environ', live: '8 à 12 min, choisie par le chat' } },
+  { id: 'pace', label: '⏱️ Surprises toutes les…', type: 'one', list: { normal: '2 min environ', rare: '5 min environ', often: '1 min environ', crazy: '30 s environ' } },
   { id: 'exits', label: '💥 Ce qui arrive aux refusés', type: 'many', min: 1, list: { shrink: 'Rétréci', ice: 'Congelé', rocket: 'Fusée', spin: 'Toupie', stamp: 'Tamponné' } },
   { id: 'goal', label: '🎯 Objectif du live', type: 'one', list: { none: 'Aucun', accept50: '50 habitants', accept200: '200 habitants', accept500: '500 habitants', accept1000: '1000 habitants', refuse100: '100 refusés', jail25: '25 prisonniers' } },
   { id: 'length', label: '🏁 Fin du live', type: 'one', list: { none: 'Pas de fin', m30: '30 min', m60: '1 h', m90: '1 h 30', m120: '2 h' } },
@@ -63,27 +63,24 @@ export function mix(ep, rand = Math.random) {
 const isDark = (id) => DARK.includes(PRESETS[id][2].sky);
 /** Le Père Noël ne vient que du 1er au 25 décembre. */
 export const inSeason = (events, now = new Date()) => events.filter((id) => id !== 'santa' || (now.getMonth() === 11 && now.getDate() <= 25));
-/** Avec ces scénarios, personne ou presque n'est « refusé » : l'objectif ne serait jamais atteint. */
-const IMPOSSIBLE = { evasion: ['refuse100'], proces: ['refuse100'], contrebande: ['refuse100'] };
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 /**
- * Mode aléatoire. `past` décrit les lives déjà faits : { theme, events, goal, scenarios: [du plus récent au plus ancien] }.
- * Scénario absent des 3 derniers, objectif et surprises différents du live d'avant ; les surprises ne dépendent pas du thème.
- * `shown` : scénario affiché en ce moment, pour qu'un nouveau tirage change vraiment.
+ * Mode aléatoire. `past` décrit les lives déjà faits : { theme, events, goal }.
+ * Objectif et surprises différents du live d'avant ; les surprises ne dépendent pas du thème.
  */
-export function randomLive(ep, past = {}, rand = Math.random, shown = null, now = new Date()) {
+export function randomLive(ep, past = {}, rand = Math.random, now = new Date()) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const keys = (id) => Object.keys(GROUPS.find((g) => g.id === id).list);
   const theme = pick(Object.keys(PRESETS).filter((id) => id !== 'classic' && id !== past.theme && !isDark(id)));
-  const scenario = pick(keys('scenario').filter((id) => id !== 'none' && id !== shown && !past.scenarios?.slice(0, 3).includes(id)));
-  const goal = pick(keys('goal').filter((id) => id !== 'none' && id !== past.goal && !IMPOSSIBLE[scenario]?.includes(id)));
+  const scenario = pick(keys('scenario'));
+  const goal = pick(keys('goal').filter((id) => id !== 'none' && id !== past.goal));
   let events;
   do {
     const next = shuffled(inSeason(keys('events'), now), rand);
     events = Array.from({ length: 2 + Math.floor(rand() * 3) }, next);
   } while (sameSet(events, past.events || []));
   const m = mix(ep, rand);
-  const out = { ...preset(theme), length: ep.length, scenario, goal, events, pace: 'live' };
+  const out = { ...preset(theme), length: ep.length, scenario, goal, events, pace: 'rare' };
   for (const id of ['booth', 'cars', 'drivers']) out[id] = m[id]; // jamais de règle en plus : « écris ta raison » suffit pour jouer
   out.cta = ''; // la phrase affichée est celle du scénario ou de la règle
   return { theme, ep: repair(out) };

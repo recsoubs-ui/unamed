@@ -50,7 +50,7 @@ export function setupChoices(onChange) {
   let random = read('aleatoire') === '1';
   const past = () => { try { return JSON.parse(read('passe')) || {}; } catch { return {}; } };
   function surprise() {
-    const r = randomLive(ep, past(), Math.random, ep.scenario);
+    const r = randomLive(ep, past());
     change(r.ep);
     // Tiré pendant un live : c'est ce live qui le joue, le suivant en aura un autre
     if (document.body.classList.contains('direct')) played(r.theme);
@@ -58,8 +58,7 @@ export function setupChoices(onChange) {
   }
   /** Note ce live dans l'historique, pour que les suivants soient différents. */
   function played(theme) {
-    const { scenarios = [] } = past();
-    write('passe', JSON.stringify({ theme, events: ep.events, goal: ep.goal, scenarios: [ep.scenario, ...scenarios].filter((s) => s !== 'none').slice(0, 3) }));
+    write('passe', JSON.stringify({ theme, events: ep.events, goal: ep.goal }));
     write('pret', '');
   }
   const copy = (label, k) => {

@@ -110,18 +110,13 @@ body:has(#mic[aria-pressed=true]) #chatbar { padding-right: 64px; }
 #mic-note:empty { display: none; }
 #mic:disabled { opacity: .6; }
 
-/* Scénario du live : grand panneau avec la règle, les votes et la commande à écrire */
+/* Scénario du live : grand panneau avec la règle et la commande à écrire */
 #scene { top: calc(9.6cqh + 26.4cqw); left: var(--side); right: var(--side); z-index: 2; padding: 1cqw 2cqw 1.4cqw; text-align: center; color: #fff; background: #14183af0; border: .8cqw solid #ffc83d; border-radius: 2.6cqw; line-height: 1.14; }
 #scene small { display: block; font-size: 3.4cqw; color: #ffc83d; font-variant-numeric: tabular-nums; }
 #scene > b { display: block; margin: .5cqw 0; font-size: 4.7cqw; overflow-wrap: anywhere; text-wrap: balance; }
 #scene > p { font-size: 3cqw; color: #c9d2ff; }
-#scene > p:empty, #scene > div:empty { display: none; }
+#scene > p:empty { display: none; }
 #scene > strong { display: block; margin-top: .8cqw; padding: .7cqw; border-radius: 1.6cqw; background: #ffc83d; color: #14183a; font-size: 4.6cqw; }
-#scene > div { display: flex; gap: 1.2cqw; margin: .8cqw 0; }
-#scene span { flex: 1; min-width: 0; padding: .6cqw 1cqw; border-radius: 1.4cqw; background: #ffffff24; }
-#scene span.top { background: #14803a; }
-#scene span i { font-size: 2.7cqw; font-style: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-#scene span b { font-size: 5.4cqw; line-height: 1; }
 #scene.good { background: #14803af5; } #scene.bad { background: #7a1fa2f5; }
 /* La phrase de la règle « être poli »… reste sous le panneau ; sinon la commande du panneau suffit */
 #stage.scene #cta { display: none; }

@@ -1,6 +1,6 @@
 // Logique de la douane, sans 3D ni son : jugement des raisons, prison, Super Chats.
 import { breaksRule } from './episode.js';
-import { USES_RULE, outside } from './scenarios.js';
+import { outside } from './scenarios.js';
 import { Game, POLITE, THEMES, danceOf, isBot, isRude, norm, shuffled } from '../game.js';
 
 export const DEMO_REASONS = [
@@ -151,12 +151,10 @@ export class Border extends Game {
     this.stats = { accept: 0, refuse: 0, jail: 0 };
     this.choices = {}; // humeur et règle du live
     this.scene = null; // scénario du live, voir scenarios.js
-    this.wishes = null; // surprises réclamées par le chat
   }
   /** Un message = une voiture. Un Super Chat passe devant ceux qui n'ont rien payé. */
   add(name, text, paid = null) {
     if (isBot(name)) return null;
-    this.wishes?.hear(name, String(text || ''));
     const vote = this.scene?.hear(name, String(text || ''));
     if (vote && !paid) return null;
     const level = giftLevel(paid);
@@ -172,7 +170,7 @@ export class Border extends Game {
   }
   decide(guest, mode, rand) {
     const { scene } = this;
-    const choices = scene && !USES_RULE.includes(scene.id) ? { ...this.choices, rule: 'none' } : this.choices;
+    const choices = scene ? { ...this.choices, rule: 'none' } : this.choices;
     let verdict = judge(guest.raw, mode, rand, guest.level > 0, choices);
     if (scene && !outside(guest, mode)) verdict = scene.verdict(guest, verdict);
     this.stats[verdict]++;
