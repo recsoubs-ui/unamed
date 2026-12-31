@@ -16,6 +16,7 @@ export class MockLiveChat extends EventEmitter {
   }
   start() {
     setTimeout(() => this.emit('status', { state: 'live', info: `Connecté (simulation) à ${this.source}`, videoId: this.source }), 200);
+    this.emit('likes', Number(process.env.YT_MOCK_LIKES) || 0);
     this.timer = setInterval(() => {
       const [name, text] = LINES[this.i % LINES.length];
       this.emit('message', { id: `m${this.i}`, name, text, ts: Date.now(), paid: null });

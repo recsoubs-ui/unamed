@@ -102,6 +102,9 @@ export function parseLiveChatPage(html) {
   return { key, clientVersion, continuation };
 }
 
+/** Nombre de likes dans la réponse updated_metadata ; null si la chaîne les cache. */
+export const likesIn = (text) => { const n = text.match(/"likeCountIfIndifferentNumber":"(\d+)"/)?.[1]; return n ? Number(n) : null; };
+
 export class YouTubeLiveChat extends EventEmitter {
   constructor(source, { apiKey = process.env.YT_API_KEY, fetchImpl = fetch } = {}) {
     super();
@@ -184,7 +187,12 @@ export class YouTubeLiveChat extends EventEmitter {
     if (!key || !continuation) throw new Error('Chat introuvable : le live est-il public et le chat activé ?');
     const since = Date.now() - 3000;
     this._status('live', `Connecté au chat de ${this.videoId}`);
+    let nextLikes = 0;
     while (this.running && continuation) {
+      if (Date.now() > nextLikes) {
+        nextLikes = Date.now() + 20000;
+        this._likes(key, clientVersion); // sans attendre : le chat passe avant
+      }
       const res = await this.fetch(`https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=${key}&prettyPrint=false`, {
         method: 'POST',
         headers: { ...HEADERS, 'Content-Type': 'application/json' },
@@ -197,6 +205,19 @@ export class YouTubeLiveChat extends EventEmitter {
       continuation = parsed.continuation;
       await sleep(Math.max(1000, Math.min(5000, parsed.timeoutMs)));
     }
+  }
+
+  /** Lit les likes du live. En cas d'échec, le jeu garde le dernier nombre connu. */
+  async _likes(key, clientVersion) {
+    try {
+      const res = await this.fetch(`https://www.youtube.com/youtubei/v1/updated_metadata?key=${key}&prettyPrint=false`, {
+        method: 'POST',
+        headers: { ...HEADERS, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: clientVersion || '2.20240101.00.00', hl: 'fr' } }, videoId: this.videoId }),
+      });
+      const likes = res.ok ? likesIn(await res.text()) : null;
+      if (likes !== null) this.emit('likes', likes);
+    } catch { /* réseau : on réessaie dans 20 s */ }
   }
 
   async _runOfficial() {

@@ -35,6 +35,7 @@ function getChat(source) {
       c.log.push({ n: ++c.count, name, text, ...(paid && { paid }) });
       if (c.log.length > KEEP) c.log.shift();
     });
+    chat.on('likes', (n) => (c.likes = n));
     chat.on('status', (s) => {
       c.status = { state: s.state, info: s.info, videoId: s.videoId };
       console.log(`[youtube] ${s.state} ${s.info || ''}`);
@@ -67,7 +68,7 @@ function handleMessages(res, url) {
   const asked = url.searchParams.get('after');
   // Serveur redémarré : son compteur est reparti de zéro
   const after = asked === null ? c.count : Number(asked) > c.count ? 0 : Number(asked) || 0;
-  json(res, 200, { status: c.status, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ n, ...m }) => m) });
+  json(res, 200, { status: c.status, likes: c.likes ?? null, next: c.count, messages: c.log.filter((m) => m.n > after).map(({ n, ...m }) => m) });
 }
 
 /** Voix d'un message du chat (WAV). 204 : pas de voix, la page prend celle du téléphone. */
