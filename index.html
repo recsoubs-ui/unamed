@@ -12,27 +12,36 @@
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
     <title>Demande de l'argent !</title>
-    <meta name="claude:search" content="Jeu 3D vertical pour live YouTube Short : un riche reçoit une file de visiteurs qui demandent de l'argent. Chaque message du chat devient un personnage qui donne son excuse, puis le riche accepte ou refuse. Style blocs colorés, décor de Noël, gains jusqu'au jackpot." />
+    <meta name="claude:search" content="Jeu 3D vertical pour live YouTube Short : un riche reçoit une file de visiteurs qui demandent de l'argent. Chaque message du chat devient un personnage qui donne son excuse, puis le riche accepte ou refuse. Style blocs colorés, six lieux (banque, plage, Lune, île au trésor, disco, Noël), mini-jeux du chat, gains jusqu'au jackpot." />
   </head>
   <body>
     <main id="stage">
       <canvas id="view" aria-label="Simulation 3D"></canvas>
       <div id="labels"></div>
       <h1 id="title">DEMANDE DE L'ARGENT <b>!</b></h1>
+      <p id="lieu"><span id="lieu-t"></span><b id="total">0 €</b></p>
       <ul id="stats">
-        <li class="t">💰 <b id="total">0 €</b></li>
-        <li class="g"><b id="n-accept">0</b> oui</li>
-        <li class="r"><b id="n-refuse">0</b> non</li>
-        <li class="k"><b id="n-remark">0</b> malpolis</li>
-        <li class="o"><b id="n-wait">0</b> en file</li>
+        <li class="g">ACCEPTÉS <b id="n-accept">0</b></li>
+        <li class="r">DEHORS <b id="n-refuse">0</b></li>
+        <li class="k">MALPOLIS <b id="n-remark">0</b></li>
+        <li class="o">EN FILE <b id="n-wait">0</b></li>
       </ul>
+      <div id="goals">
+        <p id="g-vault"><span>💬 VOYAGE</span><b></b></p>
+        <p id="g-likes" hidden><span>👍 IL DANSE</span><b></b></p>
+      </div>
       <div id="bubble" hidden><small></small><span></span></div>
       <strong id="stamp" hidden></strong>
       <strong id="shout" hidden></strong>
-      <p id="cta">ÉCRIS TON <em>EXCUSE</em> DANS LE CHAT !</p>
+      <p id="cta"><span></span><em></em><span></span></p>
+      <section id="jeu" hidden>
+        <header><span data-t></span><b data-t></b></header>
+        <div><b data-t></b><b data-t></b></div>
+        <p data-t></p>
+      </section>
       <p id="santa" class="pill blue"></p>
       <section id="card">
-        <header>DEMANDE D'ARGENT<span id="card-n"></span></header>
+        <header><b id="card-t">DEMANDE D'ARGENT</b><span id="card-n"></span></header>
         <div>
           <canvas id="portrait" width="160" height="160"></canvas>
           <dl>
@@ -75,6 +84,16 @@
         </div>
         <details>
           <summary>Options</summary>
+          <label>Lieu du live
+            <select id="decor"><option value="">Au hasard</option></select>
+          </label>
+          <p class="tools">Lancer pendant le live :
+            <button type="button" data-surprise="duel">⚔️ Duel</button>
+            <button type="button" data-surprise="code">🔐 Code</button>
+            <button type="button" data-surprise="vote">🗳️ Vote</button>
+            <button type="button" data-surprise="voyage">✈️ Voyage</button>
+            <button type="button" data-surprise="money">💸 Billets</button>
+          </p>
           <label class="check"><input id="play" type="checkbox" checked /> Barre pour écrire moi-même</label>
           <label class="check"><input id="showzones" type="checkbox" /> Montrer les zones cachées par YouTube</label>
         </details>
