@@ -2,21 +2,23 @@
 import '@fontsource/montserrat/latin-900.css';
 import '../styles.css';
 import './douane.css';
-import { DEMO_NAMES, danceOf, justDance, shuffled } from '../game.js';
-import { Border, DEMO_REASONS, THANKS, SULKS, greetLine, replyLine } from './game.js';
+import { danceOf, justDance, shuffled } from '../game.js';
+import { Border, THANKS, SULKS, greetLine, replyLine } from './game.js';
 import { reply } from './replies.js';
 import { sheep } from './sheep.js';
 import { VOICE, CASTS, clips, variant } from './lines.js';
 import { World, LANE } from './scene.js';
 import { Car, LENGTH, curve, giantStamp } from './car.js';
 import { drawPortrait } from '../character.js';
-import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, music, musicVolume, musicTempo, musicState, micState } from '../audio.js';
+import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, music, musicVolume, musicTempo, musicState, suspense, micState } from '../audio.js';
 import { initFx, updateFx, burst, rain, puff, particles, calm } from '../fx.js';
 import { $, SPEED, sleep, clock, setText, bump, flash, slam, shout, DANCES, banner, hideBanner, during, fitStage } from '../stage.js';
 import { setupLive } from '../live.js';
 import { setupMic } from '../mic.js';
 import { setupChoices } from './choices.js';
-import { RULES, breaksRule, defaults, goalOf } from './episode.js';
+import { GROUPS, RULES, breaksRule, defaults, goalOf, inSeason, pitch } from './episode.js';
+import { USES_RULE, Wishes, createScene, outside } from './scenarios.js';
+import { setupRegie } from './regie.js';
 import { BOOTHS, CARS } from './themes.js';
 import { COSTUMES } from './costumes.js';
 
@@ -28,9 +30,10 @@ const MODES = {
   alien: { time: 80, title: '👽 INVASION ALIEN !', label: '👽 L’ALIEN REPART DANS', color: 'slimy', voice: 'daHello' },
   disco: { time: 70, title: '🪩 SOIRÉE DISCO !', label: '🪩 DANSE = TU PASSES', color: 'pink', voice: 'deDisco' },
 };
-const PACES = { normal: [80, 50], rare: [270, 60], often: [45, 25], crazy: [22, 15] }; // attente entre deux surprises : [au moins, jusqu'à … de plus]
+const PACES = { normal: [80, 50], rare: [270, 60], often: [45, 25], crazy: [22, 15], live: [490, 150] }; // attente entre deux surprises : [au moins, jusqu'à … de plus]
+// « live » : 8 min 10 à 10 min 40, pour rester sous 12 min même si une voiture ou un vote est en cours
 const eventGap = () => PACES[ep.pace][0] + Math.random() * PACES[ep.pace][1];
-const VISIBLE = 4; // voitures modélisées derrière celle qui est contrôlée
+const VISIBLE = 5; // voitures modélisées derrière celle qui est contrôlée
 const GAP = LENGTH + 0.9;
 const TSUNAMI = 5; // voitures emportées par la petite vague
 const FLOOD = 300; // personnes en attente qui déclenchent le tsunami géant
@@ -49,14 +52,16 @@ let nextSanta = SANTA_WAIT;
 let nextEvent = eventGap();
 let nextSurprise = null;
 let goal = null; // { stat, target, text } tant qu'il n'est pas atteint
+let scene = null; // scénario du live
+let told = null; // son dernier résultat, affiché quelques secondes
+let order = null; // surprise demandée par la régie
+let lastEvent = null;
 let endIn = Infinity; // secondes avant l'écran de fin
 const nextThanks = shuffled(THANKS);
 const nextSulk = shuffled(SULKS);
 let nextExit = null;
 const nextCostume = shuffled(Object.values(COSTUMES));
 const any = (list) => list && list[Math.floor(Math.random() * list.length)];
-const nextName = shuffled(DEMO_NAMES);
-const nextReason = shuffled(DEMO_REASONS);
 
 // --- Affichage ---
 function refresh() {
@@ -198,9 +203,9 @@ async function officerSay(line, text) {
   const id = variant(line);
   const o = world.officer;
   world.shot = 'officer';
-  talk(text ?? VOICE[id], 'officer', { santa: 'PÈRE NOËL', alien: '👽 ALIEN' }[mode] || COSTUMES[ep.officer]?.name || 'DOUANIER');
+  talk(text ?? VOICE[id], 'officer', { santa: 'PÈRE NOËL', alien: '👽 ALIEN' }[mode] || COSTUMES[world.costume]?.name || 'DOUANIER');
   o.talking = true;
-  await say(id, mode === 'alien' ? { robot: true, rate: 1.12 } : {});
+  await say(id, mode === 'alien' ? { rate: 1.12 } : {});
   o.talking = false;
 }
 /** Même danse et même son que dans la vidéo : le conducteur, le douanier et toute la file. */
@@ -314,7 +319,7 @@ async function abduct({ car }) {
   return null;
 }
 
-async function jail(p) {
+async function jail(p, guest) {
   const { car } = p;
   shout('EN PRISON !', 'steel');
   sfx.siren();
@@ -324,15 +329,27 @@ async function jail(p) {
   shake(0.8);
   world.alarm = true;
   car.driver.pose = 'beg';
-  await sleep(1.5);
-  // La cage repart dans le ciel avec la voiture
-  await during(1.4, (k) => {
+  await sleep(1);
+  // La cage s'envole jusqu'au ballon-prison, où le pseudo reste accroché avec les précédents
+  world.balloon.visible = true;
+  world.shot = 'sky';
+  await during(1.3, (k) => {
     car.root.position.y = 13 * k * k;
     car.rock = 0.06;
   });
   world.alarm = false;
   world.setMode(mode);
   remove(p);
+  shout('');
+  $('stage').classList.add('sky');
+  world.lockUp(guest.name, car.driver.look);
+  sfx.play('cage', { vol: 1 }) || sfx.boom();
+  showWin(guest.name, 'EN PRISON !', 'landed t3');
+  await sleep(1.9);
+  $('win').hidden = true;
+  $('stage').classList.remove('sky');
+  world.shot = 'wide';
+  setTimeout(() => { if (world.shot !== 'sky') world.balloon.visible = false; }, 1200 / SPEED);
 }
 
 async function serve(guest) {
@@ -355,9 +372,9 @@ async function serve(guest) {
     announce('👮 NOUVEAU CHEF !', 'gold');
     burst('confetti', 90);
   } else if (guest.level === 1) announce('🎟️ COUPE-FILE !', 'pink');
-  await arrive;
-  tag.classList.add('stopped'); // son pseudo est maintenant dans la boîte de dialogue
-  await officerSay(perk && guest.level !== 2 ? perk : greetLine(mode, game.waiting.length));
+  // Il salue pendant que la voiture arrive : aucun temps mort entre deux conducteurs
+  arrive.then(() => tag.classList.add('stopped')); // son pseudo est maintenant dans la boîte de dialogue
+  await Promise.all([arrive, officerSay(perk && guest.level !== 2 ? perk : greetLine(mode, game.waiting.length))]);
   hideBanner();
 
   world.shot = 'driver';
@@ -371,27 +388,31 @@ async function serve(guest) {
   await sleep(0.2);
   talk(null);
   world.shot = 'officer';
-  await sleep(0.7);
+  await suspense(0.6);
 
+  await jury(guest);
   const verdict = game.decide(guest, mode);
   world.officer.pose = 'give'; // le bras s'abat avec le tampon
   stamp(verdict);
+  game.scene?.after(guest, verdict);
   setTimeout(() => (world.officer.pose = 'idle'), 700 / SPEED);
   if (verdict === 'accept') await accepted(guest);
   else {
     refresh();
-    sfx.buzz();
     driver.mood = 'sad';
-    if (verdict === 'refuse') sfx.aww();
-    const text = verdict === 'refuse' && breaksRule(ep.rule, guest.raw) ? RULES[ep.rule].no : answer(verdict, guest.raw);
-    await Promise.all([officerSay(replyLine(verdict, guest.raw, mode), text), sleep(1.6)]);
+    if (verdict === 'jail') sfx.boom(); // chaque verdict se reconnaît les yeux fermés
+    else { sfx.buzz(); sfx.aww(); }
+    const strict = !game.scene || USES_RULE.includes(game.scene.id);
+    const text = guest.words || (verdict === 'refuse' && strict && breaksRule(ep.rule, guest.raw) ? RULES[ep.rule].no : answer(verdict, guest.raw));
+    // Les voix de la prison parlent de contrebande : un verdict de scénario prend une voix de refus
+    await Promise.all([officerSay(replyLine(guest.words ? 'refuse' : verdict, guest.raw, mode), text), sleep(1.3)]);
     world.shot = 'wide';
     if (verdict === 'jail') {
       talk(null);
       stamp(null);
-      await jail(front);
+      await jail(front, guest);
     } else await refused(guest, text);
-    await sleep(0.4);
+    await sleep(0.2);
     shout('');
   }
   talk(null);
@@ -399,6 +420,13 @@ async function serve(guest) {
   front = null;
   world.shot = 'wide';
   if (verdict === 'accept' && guest.level >= 2) await tsunami();
+}
+/** Procès : la voiture attend le verdict du chat. */
+async function jury(guest) {
+  const s = game.scene;
+  if (!s || outside(guest, mode) || !s.open(guest)) return;
+  world.shot = 'wide';
+  while (s === game.scene && s.poll) await sleep(0.2);
 }
 const answer = (verdict, raw) => (mode === 'alien' ? 'Bip ! ' : '') + reply(verdict, raw);
 /** Accepté : la barrière se lève aussitôt, confettis, et la voiture entre en ville. */
@@ -415,14 +443,14 @@ async function accepted(guest) {
   rain('confetti', 2);
   const line = officerSay(replyLine('accept', guest.raw, mode), answer('accept', guest.raw));
   world.shot = 'wide';
-  await Promise.all([line, sleep(2.4)]);
+  await Promise.all([line, sleep(1.8)]);
   const cry = reaction(guest.voice, true);
   react(p, cry?.text || nextThanks());
   sfx.play('carout', { vol: 0.6 });
   leave(p, [[0, 14]], { speed: 10, accel: 7 });
-  await sleep(1);
+  await sleep(0.7);
   refresh();
-  await sleep(0.4);
+  await sleep(0.2);
 }
 async function refused(guest, text) {
   const p = front;
@@ -436,7 +464,7 @@ async function refused(guest, text) {
   const cry = reaction(guest.voice, false);
   react(p, cry?.text || nextSulk());
   leave(p, U_TURN, { accel: 6, ...out });
-  await sleep(1.5);
+  await sleep(1.1);
 }
 
 // --- Événements ---
@@ -483,14 +511,15 @@ async function endMode() {
   }
   mode = null;
   world.setMode(null);
-  nextEvent = eventGap();
+  if (ep.pace !== 'live') nextEvent = eventGap();
 }
 let sweeping = false;
 let laneTaken = false; // des moutons sur l'autre voie
 const laneBusy = () => laneTaken || [...cars].some((p) => p.car.root.position.x < -0.5);
 /** La vague emporte les voitures qui attendent et les fait entrer en ville ; `giant` : toute la file, avec tous les pseudos. */
 async function tsunami(giant = false) {
-  const lucky = giant ? [...game.waiting] : game.waiting.slice(0, Math.min(TSUNAMI, VISIBLE)).filter((g) => g.car);
+  // Un Super Chat garde son tour : son message doit être lu et son nom affiché
+  const lucky = (giant ? game.waiting : game.waiting.slice(0, Math.min(TSUNAMI, VISIBLE)).filter((g) => g.car)).filter((g) => !g.level);
   if (!lucky.length) return;
   announce(giant ? '🌊 TSUNAMI GÉANT ! 🌊' : '🌊 TSUNAMI ! 🌊', 'sea');
   sweeping = true;
@@ -633,15 +662,24 @@ async function chase() {
   await sleep(1.8);
   $('win').hidden = true;
 }
+const EVENT_NAMES = GROUPS.find((g) => g.id === 'events').list;
 const surprise = (id) => ({ tsunami, giant: () => tsunami(true), chase, sheep: flock })[id]?.() ?? startMode(id);
 async function maybeEvent() {
   if (game.waiting.length >= FLOOD) await tsunami(true);
+  if (order) {
+    const id = order;
+    order = null;
+    if (mode) await endMode();
+    lastEvent = id;
+    return surprise(id);
+  }
   if (mode) {
     if (modeLeft > 0) return;
     await endMode();
   }
   if (endIn <= 0) return finale();
   if (goal && game.stats[goal.stat] >= goal.target) return goalReached();
+  if (ep.pace === 'live') return chosenEvent();
   if (nextSanta <= 0) {
     nextSanta = SANTA_WAIT + MODES.santa.time;
     await startMode('santa');
@@ -649,6 +687,22 @@ async function maybeEvent() {
     nextEvent = eventGap();
     await surprise(nextSurprise());
   }
+}
+/** Surprise du mode « 8 à 12 min » : la plus réclamée dans le chat. Sans vrai message depuis la dernière, elle attend. */
+async function chosenEvent() {
+  if (nextEvent > 0) return;
+  // Sans file, le tsunami n'a personne à emporter
+  const pick = game.wishes.pick(ep.events.filter((id) => id !== 'tsunami' || game.waiting.length), lastEvent);
+  if (!pick) return;
+  nextEvent = eventGap();
+  lastEvent = pick.id;
+  if (pick.fans) {
+    showWin('CHOISI PAR LE CHAT', `${EVENT_NAMES[pick.id].toUpperCase()} ×${pick.fans}`, 'landed t4');
+    sfx.fanfare(3);
+    await sleep(1.8);
+    $('win').hidden = true;
+  }
+  await surprise(pick.id);
 }
 async function goalReached() {
   const { text } = goal;
@@ -668,6 +722,7 @@ async function goalReached() {
 /** Fin du live : toute la file passe, puis les résultats restent une minute à l'écran. */
 async function finale() {
   endIn = Infinity;
+  while (game.waiting[0]?.level) await serve(game.next()); // les Super Chats d'abord : la vague ne les emporte pas
   announce('🏁 DERNIÈRE VAGUE !', 'gold');
   await sleep(2);
   hideBanner();
@@ -689,7 +744,7 @@ async function run() {
       console.error(e);
       sweeping = laneTaken = false;
     });
-    const guest = game.next();
+    const guest = game.scene?.blocked(game, mode) ? null : game.next();
     if (!guest) {
       await sleep(0.25);
       continue;
@@ -700,10 +755,11 @@ async function run() {
       console.error(e); // une voiture en erreur ne doit pas arrêter le live
       if (guest.car && cars.has(guest.car) && guest.car === front) remove(front);
       front = null;
+      $('stage').classList.remove('sky');
       world.alarm = false;
       world.setMode(mode);
     }
-    await sleep(0.3);
+    await sleep(0.1);
   }
 }
 /** De temps en temps, un habitant quitte la ville par l'autre voie, tant qu'elle est libre. */
@@ -721,21 +777,76 @@ async function traffic() {
 
 // --- Comptes à rebours ---
 function tickEvents(dt) {
-  if (ep.events.includes('santa')) nextSanta -= dt;
+  const byChat = ep.pace === 'live';
+  const santa = ep.events.includes('santa') && !byChat;
+  if (santa) nextSanta -= dt;
   endIn -= dt;
   if (mode) modeLeft -= dt;
-  else nextEvent -= dt;
+  if (!mode || byChat) nextEvent -= dt;
+  tickScene(dt);
   const left = (s) => clock(Math.max(0, Math.ceil(s)));
   // Une seule pastille : les annonces s'y relaient
   const news = [
     goal && `🎯 ${game.stats[goal.stat]} SUR ${goal.text}`,
     endIn < Infinity && `🏁 FIN DU LIVE DANS ${left(endIn)}`,
-    ep.events.includes('santa') && `🎅 LE PÈRE NOËL ARRIVE DANS ${left(nextSanta)}`,
-    nextSurprise && `🎁 SURPRISE DANS ${left(nextEvent)}`,
+    santa && `🎅 LE PÈRE NOËL ARRIVE DANS ${left(nextSanta)}`,
+    !byChat && nextSurprise && `🎁 SURPRISE DANS ${left(nextEvent)}`,
+    byChat && ep.events.length && (nextEvent > 0 ? `🎁 SURPRISE DANS ${left(nextEvent)}` : '🎁 ÉCRIS POUR LANCER LA SURPRISE'),
+    byChat && ep.events.length && `🎁 ÉCRIS ${ep.events.map((id) => WISH_WORDS[id]).join(', ')}`,
   ].filter(Boolean);
   setText($('santa'), mode ? `${MODES[mode].label} ${left(modeLeft)}` : news[Math.floor(time / 7) % news.length] || '');
   $('santa').className = `pill ${mode ? MODES[mode].color : 'blue'}`;
   $('santa').style.visibility = mode || news.length ? '' : 'hidden';
+}
+
+// --- Scénario du live ---
+const WISH_WORDS = { santa: 'NOËL', alien: 'ALIEN', sheep: 'MOUTON', disco: 'DISCO', open: 'OUVRE', tsunami: 'VAGUE', chase: 'POLICE' };
+/** Mis en pause quand tu décides au téléphone ou pendant une émission du panel. */
+const held = () => !!game.anime || $('stage').classList.contains('emission');
+function tickScene(dt) {
+  game.scene = held() ? null : scene;
+  $('stage').classList.toggle('scene', !!game.scene);
+  $('scene').hidden = !game.scene;
+  if (!game.scene) return;
+  if (mode !== 'open' && !sweeping) scene.tick(dt, game);
+  for (const n of scene.news.splice(0)) {
+    told = { ...n, until: time + 7 };
+    if (n.good) { sfx.fanfare(3); burst('confetti', 60); } else sfx.buzz();
+    if (n.freed) { game.stats.jail -= n.freed; game.stats.accept += n.freed; refresh(); }
+    if (n.boss) dress();
+  }
+  if (told && time > told.until) told = null;
+  const v = scene.view();
+  const box = $('scene');
+  const [head, rule, bars, note, command] = box.children;
+  box.className = told ? (told.good ? 'good' : 'bad') : '';
+  setText(head, `${scene.icon} ${scene.title}${v.left && !told ? `  ⏱ ${v.left} s` : ''}`);
+  setText(rule, (told ? told.title : v.rule).replace(/ ([:!?])/g, '\u00a0$1')); // le « : » ne part pas seul à la ligne
+  setText(note, told ? told.text : v.late ? 'PERSONNE N’A VOTÉ : LE JEU T’ATTEND' : v.note || '');
+  setText(command, v.command);
+  const list = told ? [] : v.bars || [];
+  const key = JSON.stringify(list);
+  if (bars.dataset.key === key) return;
+  bars.dataset.key = key;
+  const most = Math.max(0, ...list.map((b) => b.n));
+  bars.replaceChildren(...list.map((b, i) => {
+    const el = document.createElement('span');
+    el.className = b.n && b.n === most ? 'top' : '';
+    el.append(Object.assign(document.createElement('i'), { textContent: list.length === 3 || scene.id === 'contrebande' ? `${i + 1}. ${b.label}` : b.label }), Object.assign(document.createElement('b'), { textContent: b.n }));
+    return el;
+  }));
+}
+/** Douanier et humeur : ceux du live, ou ceux que le chat vient d'élire. */
+function dress() {
+  const { officer, mood } = scene?.boss || ep;
+  game.choices = { mood, rule: ep.rule };
+  world.dress({ ...ep, officer });
+}
+/** Commandes de la régie, à l'écran ou depuis la télécommande. Renvoie l'état du live. */
+function regie({ start, stop } = {}) {
+  if (Object.hasOwn(EVENT_NAMES, start ?? '')) order = start;
+  if (stop) { order = null; modeLeft = 0; }
+  return { ...pitch(ep), scenario: scene ? scene.title : '', held: !!scene && held(), events: EVENT_NAMES, live: ep.events, mode, order, next: ep.events.length ? Math.max(0, Math.round(nextEvent)) : null };
 }
 
 // --- Boucle d'affichage ---
@@ -757,7 +868,7 @@ function frame(now) {
     const [l, t] = world.project(p.car.x, p.car.top + y, z);
     p.tag.style.transform = `translate(${l}cqw, ${t}cqh) translate(-50%, -100%)`;
     // Au loin les pseudos se chevauchent : seuls les plus proches sont affichés
-    p.tag.style.visibility = z < -GAP * 2.6 || z > 6 ? 'hidden' : '';
+    p.tag.style.visibility = z < -GAP * 3.6 || z > 6 ? 'hidden' : '';
     p.tag.style.zIndex = Math.round(50 + z);
   }
   world.update(dt, time, world.officer.pose === 'idle' ? groove : beat);
@@ -775,7 +886,7 @@ function headline(el, text, size) {
 }
 function applyEpisode(next) {
   const old = ep;
-  ep = next;
+  ep = { ...next, events: inSeason(next.events) };
   const changed = (k) => String(old[k]) !== String(ep[k]);
   headline($('title'), ep.title.trim().toUpperCase() || 'PASSE LA DOUANE', 6.6);
   const ask = ep.cta.trim().toUpperCase() || RULES[ep.rule]?.cta;
@@ -783,8 +894,12 @@ function applyEpisode(next) {
   if (!ask) $('cta').innerHTML = ASK;
   $('stage').style.setProperty('--navy', `#${BOOTHS[ep.booth][1].toString(16).padStart(6, '0')}`);
   $('view').className = ep.image;
-  game.choices = { mood: ep.mood, rule: ep.rule };
-  world.dress(ep);
+  if (changed('scenario')) {
+    scene = createScene(ep.scenario, { officers: GROUPS.find((g) => g.id === 'officer').list });
+    told = null;
+  }
+  dress();
+  $('stage').classList.toggle('ruled', ep.rule !== 'none' && USES_RULE.includes(ep.scenario));
   musicTempo({ slow: 0.86, fast: 1.14 }[ep.music] || 1);
   const events = ep.events.filter((id) => id !== 'santa');
   if (!nextSurprise || changed('events')) nextSurprise = events.length ? shuffled(events) : null;
@@ -796,17 +911,13 @@ function applyEpisode(next) {
   }
   if (changed('length')) endIn = Number(ep.length.slice(1)) * 60 || Infinity;
 }
+game.wishes = new Wishes();
 const choices = setupChoices(applyEpisode);
 applyEpisode(choices.ep);
 setupMic();
-/** En démo, un faux spectateur sur trois oublie la règle. */
-function demoReason() {
-  const text = nextReason();
-  return RULES[ep.rule] && Math.random() < 0.67 ? RULES[ep.rule].fix(text) : text;
-}
 
 // --- Réglages et chat ---
-const live = setupLive({ run, onMessage, waiting: () => game.waiting.length, demo: () => ({ name: nextName(), text: demoReason() }), onLive: choices.newLive, api: '../' });
+const live = setupLive({ run, onMessage, onLive: choices.newLive, onWait: choices.prepare, api: '../' });
 const showGifts = () => ($('gifts').hidden = !$('showgifts').checked);
 $('showgifts').addEventListener('change', showGifts);
 // Volume de la musique, gardé d'un live à l'autre
@@ -818,8 +929,9 @@ $('volume').addEventListener('input', () => {
 });
 setVolume();
 
+setupRegie(regie);
 refresh();
 card(null);
 tickEvents(0);
 requestAnimationFrame(frame);
-window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, musicState, micState, get ep() { return ep; }, set endIn(s) { endIn = s; }, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };
+window.game = { EXITS, game, world, cars, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, musicState, micState, get ep() { return ep; }, get scene() { return scene; }, regie, set nextEvent(s) { nextEvent = s; }, set endIn(s) { endIn = s; }, surprise, startMode, endMode: () => (modeLeft = 0), forceExit: (id) => { const e = EXITS[id]; for (const k in EXITS) EXITS[k] = e; } };

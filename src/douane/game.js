@@ -1,6 +1,7 @@
 // Logique de la douane, sans 3D ni son : jugement des raisons, prison, Super Chats.
 import { breaksRule } from './episode.js';
-import { Game, POLITE, THEMES, danceOf, isRude, norm, shuffled } from '../game.js';
+import { USES_RULE, outside } from './scenarios.js';
+import { Game, POLITE, THEMES, danceOf, isBot, isRude, norm, shuffled } from '../game.js';
 
 export const DEMO_REASONS = [
   'Bonjour, je viens voir ma grand-mère',
@@ -92,8 +93,8 @@ export function chance(text, mode = null, { mood = 'normal', rule = 'none' } = {
   if (POLITE.test(t)) p += 0.25;
   if (!['Poli', null].includes(theme(text))) p += 0.3;
   if (mode === 'santa' || mode === 'disco') p += 0.15;
-  if (rule !== 'none') p += 0.2; // règle du live respectée
-  p += { kind: 0.25, strict: -0.2 }[mood] || 0;
+  if (rule !== 'none' && !breaksRule(rule, text)) p += 0.25; // règle du live respectée : un bonus, jamais une obligation
+  p += { kind: 0.25, strict: -0.1 }[mood] || 0;
   return Math.max(0.05, Math.min(p, 0.9));
 }
 /** « accept », « refuse » ou « jail ». Un Super Chat ou la frontière ouverte font passer d'office, sauf insulte. */
@@ -102,7 +103,6 @@ export function judge(text, mode = null, rand = Math.random, vip = false, choice
   if (vip || mode === 'open') return 'accept';
   if (isSmuggling(text)) return 'jail';
   if (mode === 'disco' && danceOf(text)) return 'accept';
-  if (breaksRule(choices.rule, text)) return 'refuse';
   return rand() < chance(text, mode, choices) ? 'accept' : 'refuse';
 }
 
@@ -150,9 +150,15 @@ export class Border extends Game {
     super();
     this.stats = { accept: 0, refuse: 0, jail: 0 };
     this.choices = {}; // humeur et règle du live
+    this.scene = null; // scénario du live, voir scenarios.js
+    this.wishes = null; // surprises réclamées par le chat
   }
   /** Un message = une voiture. Un Super Chat passe devant ceux qui n'ont rien payé. */
   add(name, text, paid = null) {
+    if (isBot(name)) return null;
+    this.wishes?.hear(name, String(text || ''));
+    const vote = this.scene?.hear(name, String(text || ''));
+    if (vote && !paid) return null;
     const level = giftLevel(paid);
     const guest = super.add(name, text || (level ? 'Super Chat !' : ''));
     if (!guest) return null;
@@ -165,7 +171,10 @@ export class Border extends Game {
     return guest;
   }
   decide(guest, mode, rand) {
-    const verdict = judge(guest.raw, mode, rand, guest.level > 0, this.choices);
+    const { scene } = this;
+    const choices = scene && !USES_RULE.includes(scene.id) ? { ...this.choices, rule: 'none' } : this.choices;
+    let verdict = judge(guest.raw, mode, rand, guest.level > 0, choices);
+    if (scene && !outside(guest, mode)) verdict = scene.verdict(guest, verdict);
     this.stats[verdict]++;
     this.streak = verdict === 'accept' ? this.streak + 1 : 0;
     return verdict;

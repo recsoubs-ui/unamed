@@ -1,6 +1,6 @@
 // Décor de la douane : route qui file vers la ville, cabine, barrière.
 import * as THREE from 'three';
-import { Character, box, ball, cone, mat } from '../character.js';
+import { Character, box, ball, cone, mat, randomLook } from '../character.js';
 import { Stage3D, canvasPlane, font, mergeByMaterial, gift } from '../scene.js';
 import { ALIEN } from './alien.js';
 import { COSTUMES } from './costumes.js';
@@ -11,14 +11,18 @@ const YELLOW = 0xffc83d;
 export const LANE = -2.75; // voie du demi-tour et des voitures qui quittent la ville
 // Plans de caméra : [x, hauteur, distance, hauteur visée, profondeur visée]
 const SHOTS = {
-  wide: [0.85, 4.8, 12.5, 1.26, 0],
+  wide: [0.3, 4.3, 14.4, 2.75, 0], // assez bas pour voir la ville et le ciel
   driver: [0.75, 4.6, 11.7, 1.3, 0],
   officer: [0.98, 4.6, 11.8, 1.35, 0],
+  sky: [0, 14, 14, 14, -8], // le ballon-prison
 };
 const FOV = 40;
+const CELLS = [[-1.65, 12.4], [1.65, 12.4], [-1.65, 8.3], [1.65, 8.3]]; // cages du ballon-prison
 const UFO = [-2.4, 7.6, -13]; // place de la soucoupe dans le ciel
 
 const cube = new THREE.BoxGeometry(1, 1, 1);
+const pyramid = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).toNonIndexed();
+pyramid.computeVertexNormals(); // toits à faces plates
 /** Bloc simple, sans arrondi : pour tout ce qui est plat ou loin. */
 function slab(parent, w, h, d, color, x, y, z, opts) {
   const m = new THREE.Mesh(cube, mat(color, opts));
@@ -46,7 +50,7 @@ export class World extends Stage3D {
     this.theme = SKIES.day;
     this.weather = new Weather(this.scene);
     this.scene.background = new THREE.Color(SKIES.day.top);
-    this.scene.fog = new THREE.Fog(SKIES.day.haze, 34, 88);
+    this.scene.fog = new THREE.Fog(SKIES.day.haze, 48, 135);
     this.hemi = new THREE.HemisphereLight(0xeaf4ff, 0x9a917f, 1.55);
     const sun = (this.sun = new THREE.DirectionalLight(0xfff3dc, 2.3));
     sun.position.set(-7, 13, 9);
@@ -62,6 +66,7 @@ export class World extends Stage3D {
     this.scene.add(this.deco);
     this._road();
     this._town();
+    this._life();
     this._booth();
     mergeByMaterial(this.deco);
     this._barrier();
@@ -69,6 +74,7 @@ export class World extends Stage3D {
     this._wave();
     this._ufo();
     this._party();
+    this._balloon();
 
     this.costume = 'cop';
     this.guard = this._post(cop());
@@ -113,6 +119,7 @@ export class World extends Stage3D {
     }
     repaint(ep.ground, ep.booth, this.theme.lit);
     this.weather.set(ep.weather);
+    this.clouds.visible = !this.theme.lit;
     if (this.costume !== ep.officer) {
       this.costume = ep.officer;
       this.scene.remove(this.guard.root);
@@ -130,7 +137,7 @@ export class World extends Stage3D {
 
   _road() {
     const s = this.deco;
-    slab(s, 160, 0.1, 150, 0x7fc65f, 0, -0.16, -50);
+    slab(s, 160, 0.1, 150, 0x62cc4c, 0, -0.16, -50);
     slab(s, 5.9, 0.1, 110, 0x343845, -1.4, -0.05, -40);
     for (const [x, w] of [[2.9, 2.5], [-6.1, 3.3]]) slab(s, w, 0.2, 110, 0xc9c3b6, x, 0, -40); // trottoirs
     for (const x of [1.6, -4.4]) slab(s, 0.18, 0.24, 110, 0x9d978b, x, 0, -40);
@@ -153,6 +160,7 @@ export class World extends Stage3D {
     sky.receiveShadow = false;
     this.sky = sky;
     // Immeubles colorés
+    const ROOFS = [0xd1483f, 0x2f7fc1, 0xe0892b, 0x2f9d7c, 0x8a5bd0];
     const PAINT = [0xff9f80, 0xffd36b, 0x8fd3f4, 0xc3a6ff, 0xff8fab, 0x9be7c4, 0xf4e3c1];
     for (let i = 0; i < 18; i++) {
       const side = i % 2 ? 1 : -1;
@@ -162,34 +170,75 @@ export class World extends Stage3D {
       const x = side > 0 ? 7.6 : -11.2;
       slab(s, 5, h, 5.2, PAINT[i % 7], x, h / 2, z);
       slab(s, 5.3, 0.3, 5.5, 0xf8f4ea, x, h, z);
+      const roof = new THREE.Mesh(pyramid, mat(ROOFS[i % 5]));
+      roof.scale.set(5.6, 1.5 + (i % 3) * 0.6, 5.8);
+      roof.position.set(x, h + 0.15 + roof.scale.y / 2, z);
+      s.add(roof);
       for (let f = 0; f < Math.floor(h / 1.7); f++) for (let k = 0; k < 3; k++) {
         const y = 1.5 + f * 1.6;
+        slab(s, 1.05, 1, 0.05, 0xffffff, x - 1.5 + k * 1.5, y, z + 2.6).castShadow = false;
+        slab(s, 0.05, 1, 1.05, 0xffffff, x - side * 2.5, y, z - 1.5 + k * 1.5).castShadow = false;
         slab(s, 0.85, 0.8, 0.06, 0x3f6fa8, x - 1.5 + k * 1.5, y, z + 2.62).castShadow = false;
         slab(s, 0.06, 0.8, 0.85, 0x3f6fa8, x - side * 2.52, y, z - 1.5 + k * 1.5).castShadow = false;
+      }
+      // Un rez-de-chaussée sur deux a un store rayé, les autres un balcon fleuri
+      if (row % 2) for (let k = 0; k < 6; k++) slab(s, 0.75, 0.08, 0.5, k % 2 ? 0xffffff : ROOFS[(i + 2) % 5], x - side * 2.85, 2.35, z - 1.25 + k * 0.5).rotation.z = side * 0.35;
+      else {
+        slab(s, 0.7, 0.1, 3.6, 0xffffff, x - side * 2.85, 2.55, z);
+        for (let k = 0; k < 9; k++) slab(s, 0.05, 0.55, 0.05, 0xffffff, x - side * 3.15, 2.85, z - 1.7 + k * 0.425).castShadow = false;
+        slab(s, 0.08, 0.06, 3.6, 0xffffff, x - side * 3.15, 3.13, z).castShadow = false;
+        for (let k = 0; k < 4; k++) ball(s, 0.17, [0xff5d8f, 0xffd43b][k % 2], x - side * 3.12, 2.72, z - 1.3 + k * 0.85);
       }
       slab(s, 0.1, 1.5, 1.1, 0x7a4a24, x - side * 2.52, 0.75, z + 1.9);
     }
     const tree = (x, z, k) => {
       cone(s, 0.14, 0.18, 1.5, 0x7a4a24, x, 0.75, z);
-      slab(s, 1.7 * k, 1.5 * k, 1.7 * k, 0x3fa34d, x, 1.9 + 0.4 * k, z);
-      slab(s, 1.2 * k, 0.9 * k, 1.2 * k, 0x57bf5f, x + 0.35, 2.6 + k * 0.6, z + 0.25);
+      ball(s, 0.95 * k, 0x3fa34d, x, 1.9 + 0.4 * k, z);
+      ball(s, 0.68 * k, 0x57bf5f, x + 0.3, 2.45 + 0.55 * k, z + 0.25);
+      ball(s, 0.6 * k, 0x57bf5f, x - 0.45, 2.05 + 0.3 * k, z + 0.4);
     };
     for (let i = 0; i < 9; i++) {
       tree(-6.6, -9.5 - i * 6.3, 0.9 + (i % 3) * 0.12);
       tree(4.7, -11.5 - i * 6.3, 0.85 + ((i + 1) % 3) * 0.14);
     }
-    for (let i = 0; i < 8; i++) for (const [x, k] of [[-4.95, 1], [2.05, -1]]) {
-      const z = -9 - i * 7;
+    for (const z of [-9, -16, -38, -52]) for (const [x, k] of [[-4.95, 1], [2.05, -1]]) {
       cone(s, 0.055, 0.075, 5, 0x1d1f26, x, 2.5, z);
       slab(s, 0.9, 0.09, 0.09, 0x1d1f26, x + k * 0.4, 5, z);
       slab(s, 0.45, 0.12, 0.22, 0xfff2b8, x + k * 0.75, 4.93, z);
     }
+    // Pelouses le long des trottoirs
+    for (const [x, w] of [[-7.05, 1.5], [4.05, 0.9]]) for (const [z, d] of [[-17.5, 17], [-58, 44]]) slab(s, w, 0.06, d, 0x62cc4c, x, 0.13, z).castShadow = false;
+    // Haies devant les maisons et collines derrière la ville
+    for (let i = 0; i < 9; i++) for (const x of [-8.05, 4.5]) slab(s, 0.55, 0.75, 3.6, 0x3fa34d, x, 0.4, -14.6 - i * 6.3);
+    for (const [x, z, k] of [[-30, -74, 15], [-13, -80, 11], [15, -80, 12], [33, -74, 16]]) ball(s, k, 0x62cc4c, x, 0, z).scale.set(1.5, 0.62, 0.6);
     // Stand de burgers
     const bx = -5.75;
     slab(s, 1.9, 2.2, 2.4, 0xffc83d, bx, 1.1, -13);
     slab(s, 1.94, 0.6, 2.44, 0xd1362f, bx, 0.35, -13);
     for (let i = 0; i < 6; i++) slab(s, 0.36, 0.1, 1.1, i % 2 ? 0xffffff : 0xe03131, bx - 0.9 + i * 0.36, 2.35, -11.6).rotation.x = 0.4;
     sign(s, 'BURGERS', 2, 0.7, bx, 2.95, -11.75, { bg: '#d1362f', fg: '#fff', line: '#fff' });
+  }
+
+  /** Nuages en volume et passants sur les trottoirs : la ville vit derrière la file. */
+  _life() {
+    this.clouds = new THREE.Group();
+    const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xbfd4ea, emissiveIntensity: 0.55, fog: false });
+    for (const [x, y, z, k] of [[-13, 13, -62, 1.5], [-3, 17.5, -68, 1.9], [9, 14, -64, 1.6], [20, 18, -70, 2]]) {
+      const c = new THREE.Group();
+      for (const [dx, dy, r] of [[-1.7, 0, 0.9], [-0.6, 0.4, 1.25], [0.7, 0.3, 1.1], [1.7, 0, 0.8]]) ball(c, r, white, dx, dy, 0).scale.y = 0.62;
+      c.position.set(x, y, z);
+      c.scale.setScalar(k);
+      this.clouds.add(c);
+    }
+    this.clouds.traverse((m) => (m.castShadow = m.receiveShadow = false));
+    this.scene.add(this.clouds);
+    // [x du trottoir, départ, arrivée, vitesse]
+    this.walkers = [[-5.6, -5, -38, 1.5], [-6, -30, -4, 1.3], [-5.8, -18, -44, 1.7], [2.7, -8, -40, 1.4], [3.2, -36, -7, 1.6]].map(([x, from, to, speed], i) => {
+      const who = new Character(randomLook(), { scale: 0.82 });
+      who.root.position.set(x, 0.1, from + (to - from) * i * 0.15);
+      this.scene.add(who.root);
+      return { who, x, from, to, speed };
+    });
   }
 
   _booth() {
@@ -300,6 +349,47 @@ export class World extends Stage3D {
     g.position.set(...UFO);
     this.scene.add(g);
   }
+  /** Ballon-prison : les quatre derniers prisonniers, chacun dans sa cage avec son pseudo. Visible seulement quand la caméra monte. */
+  _balloon() {
+    const g = (this.balloon = new THREE.Group());
+    const fixed = new THREE.Group();
+    for (let i = 0; i < 12; i++) {
+      const part = new THREE.Mesh(new THREE.SphereGeometry(3, 4, 16, (i / 12) * Math.PI * 2, Math.PI / 6), mat(i % 2 ? YELLOW : 0xe03131));
+      part.position.y = 18.9;
+      fixed.add(part);
+    }
+    box(fixed, 5.4, 0.22, 1.7, 0x7a4a24, 0, 15.5, 0);
+    for (const x of [-1.2, 1.2]) cone(fixed, 0.04, 0.04, 1.4, 0x343a40, x, 16.1, 0);
+    for (const [x, y] of CELLS) {
+      cone(fixed, 0.04, 0.04, 15.5 - y - 2.7, 0x343a40, x, (15.5 + y + 2.7) / 2, 0);
+      for (const dy of [0, 2.7]) box(fixed, 2.3, 0.16, 1.6, 0x343a40, x, y + dy, 0);
+      for (let i = 0; i < 6; i++) for (const z of [-0.72, 0.72]) cone(fixed, 0.04, 0.04, 2.6, 0xced4da, x - 1.05 + i * 0.42, y + 1.35, z);
+    }
+    mergeByMaterial(fixed);
+    g.add(fixed);
+    sign(g, 'BALLON-PRISON', 5.2, 0.95, 0, 15.6, 0.95, { size: 0.66 });
+    g.position.z = -8;
+    g.visible = false;
+    this.scene.add(g);
+    this.cells = [];
+    this.jailed = 0;
+  }
+  /** Enferme un conducteur ; à partir du cinquième, il prend la place du plus ancien. */
+  lockUp(name, look) {
+    const at = this.jailed++ % CELLS.length;
+    const old = this.cells[at];
+    if (old) {
+      this.balloon.remove(old.who.root, old.plate);
+      old.plate.material.map.dispose();
+      old.plate.material.dispose();
+    }
+    const [x, y] = CELLS[at];
+    const who = new Character(look, { scale: 0.92 });
+    who.root.position.set(x, y + 0.1, 0);
+    who.pose = 'beg';
+    this.balloon.add(who.root);
+    this.cells[at] = { who, plate: sign(this.balloon, name, 2.9, 0.62, x, y - 0.25, 0.95, { bg: '#ffc83d', fg: '#1b2a6b', line: '#1b2a6b', size: 0.6 }) };
+  }
   /** Faisceaux de couleur de la soirée disco. */
   _party() {
     const g = (this.party = new THREE.Group());
@@ -319,10 +409,19 @@ export class World extends Stage3D {
     const o = this.officer;
     o.update(dt, beat);
     this.weather.update(dt, time);
+    for (const c of this.clouds.children) if ((c.position.x += dt * 0.22) > 30) c.position.x = -30;
+    for (const w of this.walkers) {
+      if (!w.who.walking) {
+        w.who.walkTo([[w.x, w.to]], w.speed);
+        [w.from, w.to] = [w.to, w.from]; // arrivé au bout, il fait demi-tour
+      }
+      w.who.update(dt);
+    }
     if (this.ufo.visible) {
       this.ufo.rotation.y += dt * 1.6;
       if (!this.beam.visible && !this.busyUfo) this.ufo.position.set(UFO[0] + Math.sin(time * 0.7) * 1.6, UFO[1] + Math.sin(time * 1.9) * 0.3, UFO[2]);
     }
+    if (this.balloon.visible) for (const c of this.cells) c.who.update(dt);
     if (this.mode === 'disco') {
       this.beams.forEach((p, i) => p.rotation.set(Math.sin(time * 1.7 + i) * 0.35, 0, Math.sin(time * 2.3 + i * 1.9) * 0.5));
       if (!this.alarm) this.hemi.color.setHSL((time * 0.35) % 1, 0.85, 0.7);
