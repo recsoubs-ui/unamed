@@ -8,7 +8,7 @@ import { VOICE, CASTS, clips } from './lines.js';
 import { DECORS } from './decors.js';
 import { World, SPOT } from './scene.js';
 import { Character, randomLook, drawPortrait } from './character.js';
-import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, loaded } from './audio.js';
+import { configure, sfx, dance, say, prepare, guestSpeak, guestVoice, reaction, loaded, music, musicVolume, musicState } from './audio.js';
 import { initFx, updateFx, burst, rain, puff, particles, calm } from './fx.js';
 import { $, SPEED, sleep, clock, setText, bump, flash, slam, shout, DANCES, banner, hideBanner, during, fitStage } from './stage.js';
 import { setupLive } from './live.js';
@@ -639,6 +639,7 @@ async function maybeEvent() {
   }
 }
 async function run() {
+  music('audio/musique-douane.mp3', [4, 4 + 163.70966]); // même boucle que la douane
   let quiet = 0; // secondes sans visiteur
   let patience = 25;
   const hello = DECORS[world.decor].line;
@@ -735,6 +736,14 @@ for (const b of document.querySelectorAll('[data-surprise]')) b.addEventListener
   wanted = b.dataset.surprise;
   $('panel').close();
 });
+// Volume de la musique, gardé d'un live à l'autre
+try { $('volume').value = localStorage.getItem('musique-argent') ?? 50; } catch { /* stockage bloqué */ }
+const setVolume = () => musicVolume($('volume').value / 100);
+$('volume').addEventListener('input', () => {
+  setVolume();
+  try { localStorage.setItem('musique-argent', $('volume').value); } catch { /* stockage bloqué */ }
+});
+setVolume();
 { // Un lieu différent de celui du dernier live
   let last = null;
   try { last = localStorage.getItem('decor'); } catch { /* stockage bloqué */ }
@@ -747,4 +756,4 @@ refresh();
 portrait(null);
 tickEvents(0);
 requestAnimationFrame(frame);
-window.game = { EXITS, game, world, people, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, setDecor, onLikes, get play() { return play; }, endMode: () => (modeLeft = 0) };
+window.game = { EXITS, game, world, people, onMessage, get beat() { return beat; }, get front() { return front; }, get mode() { return mode; }, particles, surprise, startMode, setDecor, onLikes, musicState, get play() { return play; }, endMode: () => (modeLeft = 0) };

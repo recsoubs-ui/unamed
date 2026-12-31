@@ -34,6 +34,8 @@ try {
   check('aucun réglage de faux spectateurs', !(await page.$('#demo')));
   await page.click('#setup button');
 
+  await until(() => { const m = window.game.musicState(); return m.playing && m.level < m.full && !document.getElementById('bubble').hidden; });
+  check('musique de fond, plus basse sous les voix', true);
   await until(() => window.game.game.number === 1 && document.getElementById('bubble').textContent.includes('cadeau'));
   check('message du chat YouTube affiché dans la bulle', true, await page.$eval('#bubble', (e) => e.textContent));
   await shot('1-demande');
@@ -50,6 +52,7 @@ try {
 
   await until(() => window.game.beat !== null);
   check('« alo doudou » : danse et grand titre', (await page.$eval('#shout', (e) => e.textContent)) === 'ALLÔ\u00a0DOUDOU\u00a0!');
+  check('musique de fond coupée pendant la danse', await page.evaluate(() => window.game.musicState().level === 0));
   for (let i = 0; i < 3; i++) await shot(`3-danse${i}`);
   await until(() => window.game.beat === null);
   await until(() => document.getElementById('stamp').className === 'refuse');
@@ -66,6 +69,8 @@ try {
   await until(() => !window.game.front);
   await until(() => window.game.people.size === 0);
   check('les personnages partis sont retirés', true);
+  await page.$eval('#volume', (e) => { e.value = 0; e.dispatchEvent(new Event('input')); });
+  check('volume de la musique à 0 : silence, réglage gardé', await page.evaluate(() => window.game.musicState().full === 0 && localStorage.getItem('musique-argent') === '0'));
 
   // Événements, lancés un par un
   await page.evaluate(() => {
