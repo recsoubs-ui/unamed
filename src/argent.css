@@ -1,0 +1,29 @@
+/* Habillage du riche, par-dessus styles.css : gros chiffres et couleurs franches, lisibles sur un téléphone. */
+#title { top: 9.9cqh; left: 3cqw; right: 3cqw; font-size: 6.5cqw; padding: 1.7cqw 0; color: #fff; background: #d11a2a; border: .8cqw solid #fff; border-radius: 2.4cqw; -webkit-text-stroke: 1.5cqw #4a0610; filter: none; box-shadow: 0 .9cqw 0 #0008; }
+#title b { color: #ffd43b; }
+#lieu { top: 15.7cqh; left: 3cqw; right: 3cqw; display: flex; justify-content: space-between; align-items: center; gap: 2cqw; white-space: nowrap; font-size: 3.5cqw; color: #fff; -webkit-text-stroke: 1cqw #14120f; paint-order: stroke fill; z-index: 1; }
+#lieu b { color: #ffd43b; font-size: 5cqw; line-height: 1; font-variant-numeric: tabular-nums; }
+#stats { top: 18.5cqh; gap: 1.2cqw; }
+#stats li { flex: 1; border: .6cqw solid #fff; border-radius: 1.8cqw; padding: .7cqw 0 .5cqw; text-align: center; font-size: 2.6cqw; line-height: 1.15; }
+#stats b { display: block; font-size: 6.4cqw; line-height: 1; }
+.g { background: #0b7a2b; } .r { background: #c4121f; } .k { background: #111; } .o { background: #b34700; }
+#goals { top: 25cqh; left: 3cqw; right: 3cqw; display: flex; gap: 1.2cqw; z-index: 1; }
+#goals p { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; white-space: nowrap; color: #fff; font-size: 2.75cqw; line-height: 1; padding: 1cqw 1.6cqw; border: .5cqw solid #fff; border-radius: 1.5cqw; background: linear-gradient(90deg, var(--c) calc(var(--k, 0) * 100%), #14120f 0); -webkit-text-stroke: .7cqw #14120f; paint-order: stroke fill; }
+#goals b { font-size: 3.4cqw; font-variant-numeric: tabular-nums; }
+#g-vault { --c: #c98a00; } #g-likes { --c: #1769e0; }
+#cta { border-color: #14120f; }
+#jeu { bottom: 31.6cqh; left: 4cqw; width: 80cqw; background: #14120f; color: #fff; border: .8cqw solid #ffd43b; border-radius: 2.6cqw; overflow: hidden; text-align: center; box-shadow: 0 .8cqw 0 #0007; z-index: 2; }
+#jeu header { display: flex; justify-content: space-between; gap: 2cqw; padding: 1.1cqw 2.6cqw; background: #ffd43b; color: #14120f; font-size: 3.9cqw; white-space: nowrap; }
+#jeu header span { overflow: hidden; text-overflow: ellipsis; }
+#jeu header b { font-variant-numeric: tabular-nums; }
+#jeu div { display: flex; justify-content: space-between; padding: 1cqw 3cqw; font-size: 6.4cqw; line-height: 1.1; background: linear-gradient(90deg, #0b7a2b var(--part, 50%), #c4121f 0); }
+#jeu p { padding: 1.1cqw 1.4cqw; font-size: 3.4cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#card { border-color: #14120f; }
+#card header { background: #14120f; }
+#streak { top: 28cqh; }
+#shout { top: 28cqh; }
+.king::before { content: '👑 '; }
+.husky, .lime, .pinky, .violet, .icy, .hot { z-index: 6; }
+#panel select { font: 600 16px Arial, sans-serif; width: 100%; padding: 11px 12px; border: 2px solid #fff; border-radius: 10px; background: #fff; color: #111; }
+#panel .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 15px; }
+#panel .tools button { font-size: 14px; padding: 10px 12px; }

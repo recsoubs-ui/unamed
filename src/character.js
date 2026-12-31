@@ -132,13 +132,50 @@ function richOutfit(c) {
   cone(c.torso, 0.08, 0.08, 0.04, g, 0, 0.3, 0.28, go).rotation.x = Math.PI / 2;
   for (const a of [c.armL, c.armR]) box(a, 0.27, 0.07, 0.29, g, 0, -0.5, 0, go);
   // Haut-de-forme, monocle, moustache
-  cone(c.head, 0.46, 0.46, 0.05, 0x15151f, 0, 0.6, 0);
-  cone(c.head, 0.33, 0.29, 0.52, 0x15151f, 0, 0.87, 0);
-  cone(c.head, 0.302, 0.298, 0.1, g, 0, 0.68, 0, go);
+  c.hats = {};
+  const top = (c.hats.top = new THREE.Group());
+  c.head.add(top);
+  cone(top, 0.46, 0.46, 0.05, 0x15151f, 0, 0.6, 0);
+  cone(top, 0.33, 0.29, 0.52, 0x15151f, 0, 0.87, 0);
+  cone(top, 0.302, 0.298, 0.1, g, 0, 0.68, 0, go);
   ring(c.head, 0.11, 0.018, g, 0.1, 0.34, 0.31, go);
   box(c.head, 0.012, 0.36, 0.012, g, 0.2, 0.14, 0.3, go);
   for (const s of [-1, 1]) box(c.head, 0.2, 0.08, 0.08, 0xd0d0d0, s * 0.09, 0.21, 0.31).rotation.z = s * -0.25;
   for (const s of [-1, 1]) box(c.head, 0.07, 0.24, 0.24, 0xc4c4c4, s * 0.3, 0.36, -0.1);
+}
+/** Tenues du riche selon le décor. */
+const HATS = {
+  beach(g) {
+    cone(g, 0.58, 0.6, 0.05, 0xf2d58a, 0, 0.6, 0);
+    cone(g, 0.28, 0.34, 0.26, 0xf2d58a, 0, 0.74, 0);
+    cone(g, 0.345, 0.35, 0.08, 0xe03131, 0, 0.66, 0);
+    shades(g, 0x16161c);
+  },
+  space(g) {
+    const glass = ball(g, 0.62, GLASS, 0, 0.32, 0);
+    glass.castShadow = false;
+    ring(g, 0.44, 0.08, 0xf1f3f5, 0, -0.06, 0).rotation.x = Math.PI / 2;
+    cone(g, 0.02, 0.02, 0.3, 0xf1f3f5, 0.3, 0.95, 0);
+    ball(g, 0.06, 0xff3b3b, 0.3, 1.12, 0, { emissive: 0xff3b3b, emissiveIntensity: 1 });
+  },
+  pirate(g) {
+    box(g, 0.66, 0.16, 0.64, 0xc1121f, 0, 0.52, 0);
+    const brim = cone(g, 0.62, 0.5, 0.16, 0x16161c, 0, 0.66, 0);
+    brim.scale.z = 0.7;
+    ball(g, 0.36, 0x16161c, 0, 0.72, 0).scale.y = 0.9;
+    ball(g, 0.1, 0xffffff, 0, 0.8, 0.36);
+    box(g, 0.17, 0.15, 0.04, 0x111111, -0.12, 0.36, 0.31);
+    box(g, 0.6, 0.03, 0.04, 0x111111, 0, 0.44, 0.3);
+  },
+  disco(g) {
+    ball(g, 0.42, 0xff4fa8, 0, 0.62, -0.06).scale.y = 0.8;
+    for (const s of [-1, 1]) ball(g, 0.22, 0xff4fa8, s * 0.32, 0.5, -0.08);
+    shades(g, 0xffd43b);
+  },
+};
+function shades(g, color) {
+  for (const s of [-1, 1]) box(g, 0.24, 0.15, 0.05, color, s * 0.14, 0.36, 0.34);
+  box(g, 0.6, 0.04, 0.05, color, 0, 0.42, 0.33);
 }
 function santaOutfit(c) {
   const w = 0xfafafa;
@@ -234,6 +271,16 @@ export class Character {
     this.frozen = false;
     this.spin = 0; // tours de toupie par seconde
     this.p = { armLx: 0, armRx: 0, armLz: 0.06, armRz: -0.06, legs: 0, hop: 0, lean: 0, twist: 0, headX: 0, headZ: 0 };
+  }
+  /** Change le chapeau du riche ; sans nom connu, le haut-de-forme. */
+  wear(name) {
+    const id = HATS[name] ? name : 'top';
+    if (!this.hats[id]) {
+      this.hats[id] = new THREE.Group();
+      this.head.add(this.hats[id]);
+      HATS[id](this.hats[id]);
+    }
+    for (const k in this.hats) this.hats[k].visible = k === id;
   }
   /** Devient un glaçon : corps bleu, pris dans un bloc de glace. */
   freeze() {

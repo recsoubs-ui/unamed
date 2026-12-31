@@ -8,7 +8,13 @@ Une fois en ligne : ouvre l'adresse sur ton téléphone, écris le @ de ta chaî
 
 Sur un ordinateur : `npm install`, puis `npm start`.
 
-Dans le chat, « 67 » (ou « six seven ») et « allô doudou » déclenchent une danse ; un refus fait partir le personnage rétréci, congelé, en fusée ou en toupie.
+Dans le chat, « 67 » (ou « six seven »), « allô doudou », « huss » et « tchiki brr » déclenchent une danse ; un refus fait partir le personnage rétréci, congelé, en fusée ou en toupie.
+
+Le live se passe dans un de six lieux (banque, plage, Lune, île au trésor, disco, bureau de Noël), tiré au hasard ou choisi dans les options. Deux barres montrent de vrais compteurs : les messages du chat (barre pleine = voyage vers un autre lieu et 100 € pour toute la file) et les likes du live (palier atteint = le riche danse ; la barre reste cachée si YouTube ne donne pas le nombre).
+
+Mini-jeux du chat (`src/plays.js`), lancés tout seuls ou depuis les options : duel HUSS contre TCHIKI, code du coffre de 1 à 50, vote OUI / NON pour un visiteur. Une personne compte pour une voix. Le duel et le vote attendent au moins trois personnes actives.
+
+Test des mini-jeux : `SPEED=2 node tests/e2e-jeux.mjs` (même serveur que `tests/e2e.mjs`).
 
 Plein écran sur iPhone : Partager, puis « Sur l'écran d'accueil », et ouvrir le jeu avec sa nouvelle icône.
 

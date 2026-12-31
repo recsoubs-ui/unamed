@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Game, PRIZES, DEMO_EXCUSES, isDoudou, isSixSeven, isRude, clean, chance, judge, theme, replyLine, greetLine, shuffled } from '../src/game.js';
+import { Game, PRIZES, DEMO_EXCUSES, isDoudou, isSixSeven, isRude, clean, chance, judge, theme, replyLine, greetLine, shuffled, danceOf, justDance, nextGoal, nextLikes } from '../src/game.js';
+import { Duel, Vote, Code } from '../src/plays.js';
 import { readable } from '../server/voice.mjs';
-import { VOICE } from '../src/lines.js';
-import { parseChatResponse, parseVideoId, channelLiveUrl } from '../server/youtube.mjs';
+import { VOICE, clips } from '../src/lines.js';
+import { likesIn, parseChatResponse, parseVideoId, channelLiveUrl } from '../server/youtube.mjs';
 
 test('« 67 » reconnu, mais pas dans un autre nombre', () => {
   for (const s of ['67', '6 7', '6-7 !!', 'six seven', 'SIX SEVENNN', 'SixSeven', 'mdr 67 67']) assert.ok(isSixSeven(s), s);
@@ -35,7 +36,7 @@ test('le riche répond selon l’excuse', () => {
   assert.equal(replyLine('refuse', 'alo doudou', null), 'nDanse');
 });
 
-test('« va-t’en » reste rare et chaque réplique a ses deux enregistrements', () => {
+test('« va-t’en » reste rare et chaque réplique a ses enregistrements', () => {
   const ids = [];
   for (let i = 0; i < 4000; i++) {
     const mode = [null, 'santa', 'party', 'gold'][i % 4];
@@ -45,7 +46,7 @@ test('« va-t’en » reste rare et chaque réplique a ses deux enregistrements'
   assert.ok(ids.filter((i) => i === 'y3').length / 4000 < 0.1);
   for (const id of [...new Set(ids), ...PRIZES.map(([a]) => `a${a}`), ...Object.keys(VOICE)]) {
     assert.ok(VOICE[id], id);
-    if (fs.existsSync(new URL('../public/voice/g1-1.mp3', import.meta.url))) for (const take of [1, 2]) assert.ok(fs.existsSync(new URL(`../public/voice/${id}-${take}.mp3`, import.meta.url)), `${id}-${take}`);
+    if (fs.existsSync(new URL('../public/voice/g1-1.mp3', import.meta.url))) for (const f of clips(id)) assert.ok(fs.existsSync(new URL(`../public/${f}`, import.meta.url)), f);
   }
 });
 
@@ -107,4 +108,70 @@ test('voix : seul le français est envoyé à la lecture', () => {
   assert.equal(readable('ok طيب merci 🍃'), 'ok merci');
   assert.equal(readable('привет お金'), '');
   assert.equal(readable('slt stp 100€ !!!'), "salut s'il te plaît 100€ !");
+});
+
+test('« huss » et « tchiki brr » reconnus, sans confondre d’autres mots', () => {
+  for (const s of ['huss', 'HUSS HUSS HUSS', 'husss huss', 'hush']) assert.equal(danceOf(s), 'huss', s);
+  for (const s of ['tchiki brr', 'TCHIKI BRRRR', 'tchikibrr', 'chiki brr', 'tchiki']) assert.equal(danceOf(s), 'tchiki', s);
+  for (const s of ['brrr il fait froid', 'hussard', 'un kiki', 'bonjour']) assert.equal(danceOf(s), null, s);
+  assert.ok(justDance('huss huss huss !'));
+  assert.ok(!justDance('huss, mon chat a faim'));
+  assert.equal(replyLine('accept', 'huss huss'), 'yHuss');
+  assert.equal(replyLine('accept', 'tchiki brr'), 'yTchiki');
+});
+test('nouveaux thèmes d’excuse ; un deuil n’est jamais refusé ni moqué', () => {
+  const cases = { 'un dinosaure a mangé mon devoir': 'Fou', 'des robux svp': 'Jeu', 'je suis abonné': 'Abo', 'on partage moitié moitié': 'Deal', "je t'aime": 'Flatte', 'pour ma copine': 'Amour', 'papier toilette': 'Caca', "donne moi de l'argent": 'Tout', "j'ai raté le bus": 'Bouge', 'mon papi est mort': 'Deuil' };
+  for (const [s, t] of Object.entries(cases)) assert.equal(theme(s), t, s);
+  assert.notEqual(theme('je suis mort de rire'), 'Deuil');
+  assert.equal(judge('mon papi est mort', null, () => 0.999), 'accept');
+  assert.equal(replyLine('accept', 'mon papi est mort', null, () => 0), 'yDeuil');
+});
+test('un habitué et le plus riche sont reconnus ; file longue = phrases courtes', () => {
+  assert.equal(greetLine(null, { top: true, back: true }, () => 0), 'gTop');
+  assert.match(greetLine(null, { back: true }, () => 0), /^gBack/);
+  for (let i = 0; i < 20; i++) assert.match(greetLine(null, { busy: true }), /^(gs\d|g2|g5)$/);
+  const g = new Game();
+  assert.equal(g.king, null);
+  g.credit('@A', 100); g.credit('@B', 300); g.credit('@A', 250);
+  assert.deepEqual(g.king, ['@A', 350]);
+});
+test('objectifs du coffre et des likes', () => {
+  assert.deepEqual([nextGoal(30, 480), nextGoal(30, 60), nextGoal(30, 9999), nextGoal(500, 1)], [30, 240, 20, 500]);
+  assert.deepEqual([0, 24, 25, 99, 100, 950, 1000, 1499].map(nextLikes), [25, 25, 50, 100, 200, 1000, 1500, 1500]);
+  assert.equal(likesIn('{"likeCountIfIndifferentNumber":"1234"}'), 1234);
+  assert.equal(likesIn('{}'), null);
+});
+test('duel : une voix par personne, le camp le plus nombreux gagne', () => {
+  const d = new Duel();
+  assert.equal(d.winner, null);
+  assert.ok(d.take('A', 'huss huss'));
+  assert.ok(d.take('A', 'HUSS'));
+  assert.ok(d.take('B', 'tchiki brr'));
+  assert.equal(d.winner, null);
+  assert.ok(!d.take('C', 'mon chat a faim'));
+  d.take('C', 'tchiki');
+  assert.equal(d.winner, 'tchiki');
+  assert.deepEqual(d.voters('tchiki'), ['@B', '@C']);
+});
+test('vote : OUI ou NON seulement, et pas pour soi-même', () => {
+  const v = new Vote({ name: '@Moi' });
+  assert.ok(v.take('Moi', 'oui'));
+  assert.equal(v.count('accept'), 0);
+  for (const [n, t] of [['A', 'OUI !!'], ['B', 'ouiii oui'], ['C', 'non']]) assert.ok(v.take(n, t), t);
+  assert.ok(!v.take('D', 'non mais mon chat a faim'));
+  assert.equal(v.winner, 'accept');
+  const g = new Game();
+  assert.equal(g.decide({ raw: 'cadeau', verdict: 'refuse' }, null, () => 0), 'refuse');
+});
+test('code du coffre : indices, bornes, premier gagnant', () => {
+  const c = new Code(() => 0.5); // 26
+  assert.ok(!c.take('A', 'bonjour'));
+  assert.ok(!c.take('A', '99'));
+  c.take('A', '10');
+  assert.deepEqual([c.low, c.high, c.last.hint], [11, 50, 'PLUS GRAND']);
+  c.take('B', 'le 40');
+  assert.deepEqual([c.low, c.high, c.last.hint], [11, 39, 'PLUS PETIT']);
+  c.take('C', '26 !');
+  c.take('D', '26');
+  assert.equal(c.found, '@C');
 });
