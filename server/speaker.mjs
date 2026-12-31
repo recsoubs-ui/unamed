@@ -4,9 +4,12 @@ import { createRequire } from 'node:module';
 
 const sherpa = createRequire(import.meta.url)('sherpa-onnx-node');
 const dir = process.argv[2];
-try { os.setPriority(10); } catch { /* non autorisé : sans importance */ }
+const natural = dir.includes('supertonic');
+try { if (!natural) os.setPriority(10); } catch { /* non autorisé : sans importance */ }
 const tts = new sherpa.OfflineTts({
-  model: { vits: { model: `${dir}/fr_FR-upmc-medium.onnx`, tokens: `${dir}/tokens.txt`, dataDir: `${dir}/espeak-ng-data` }, numThreads: 1, provider: 'cpu' },
+  model: natural
+    ? { supertonic: { durationPredictor: `${dir}/duration_predictor.int8.onnx`, textEncoder: `${dir}/text_encoder.int8.onnx`, vectorEstimator: `${dir}/vector_estimator.int8.onnx`, vocoder: `${dir}/vocoder.int8.onnx`, ttsJson: `${dir}/tts.json`, unicodeIndexer: `${dir}/unicode_indexer.bin`, voiceStyle: `${dir}/voice.bin` }, numThreads: 1, provider: 'cpu' }
+    : { vits: { model: `${dir}/fr_FR-upmc-medium.onnx`, tokens: `${dir}/tokens.txt`, dataDir: `${dir}/espeak-ng-data` }, numThreads: 1, provider: 'cpu' },
   maxNumSentences: 1,
 });
 
@@ -21,6 +24,8 @@ function pieces(text, max = 60) {
   return out;
 }
 function say(text, sid) {
+  // Phrase entière : coupée en morceaux, elle perdrait son intonation. 3 étapes : à 5, le Mac ne suit plus pendant un live
+  if (natural) return tts.generate({ text, sid, speed: 1.05, enableExternalBuffer: false, generationConfig: { sid, speed: 1.05, numSteps: 3, extra: { lang: 'fr' } } });
   const parts = pieces(text).map((t) => tts.generate({ text: t, sid, speed: 1, enableExternalBuffer: false }));
   const samples = new Float32Array(parts.reduce((n, p) => n + p.samples.length, 0));
   let at = 0;
@@ -50,7 +55,7 @@ process.on('message', ({ id, text, voice }) => {
     console.error('[voix]', e.message);
   }
   // Trop de mémoire prise : on repart à neuf plutôt que de faire tomber tout le serveur
-  process.send({ id, audio }, () => process.memoryUsage.rss() > 330e6 && process.exit(0));
+  process.send({ id, audio }, () => process.memoryUsage.rss() > (natural ? 900e6 : 330e6) && process.exit(0));
 });
 process.on('disconnect', () => process.exit());
 process.send({ ready: true });

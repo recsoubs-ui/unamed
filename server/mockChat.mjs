@@ -1,7 +1,8 @@
 // Faux chat YouTube pour tester sans live (YT_MOCK=1) : mêmes événements que YouTubeLiveChat.
 import { EventEmitter } from 'node:events';
 
-const LINES = [
+// YT_MOCK_LINES : autres messages de test, en JSON [[pseudo, texte], …]
+const LINES = process.env.YT_MOCK_LINES ? JSON.parse(process.env.YT_MOCK_LINES) : [
   ['@Ines_77', "Bonjour monsieur, c'est pour mon cadeau de Noël s'il vous plaît"],
   ['@Bills94444', 'alo doudou'],
   ['@Zoe', 'donne espèce de connard'],
