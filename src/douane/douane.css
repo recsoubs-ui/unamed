@@ -23,7 +23,7 @@
 .react { color: #16130f; z-index: 2; white-space: nowrap; }
 
 /* Dialogue, comme dans la vidéo : onglet avec le nom, puis la phrase */
-#cta { top: calc(9.6cqh + 27.4cqw); left: 50%; translate: -50%; rotate: 1deg; width: auto; border-color: var(--navy); padding: 1.3cqw 4cqw; font-size: 3.7cqw; z-index: 2; }
+#cta { top: calc(9.6cqh + 27.4cqw); left: 50%; translate: -50%; rotate: 1deg; width: auto; border-color: var(--navy); padding: 1.6cqw 3cqw; font-size: 6.4cqw; line-height: 1.15; text-align: center; z-index: 2; }
 #talk { bottom: 27.7cqh; left: var(--side); right: var(--side); width: auto; z-index: 3; animation: pop .2s cubic-bezier(.3, 1.4, .6, 1); transform-origin: 20% 100%; }
 #talk small { display: inline-block; margin-left: 3cqw; border-radius: 1.6cqw 1.6cqw 0 0; padding: .7cqw 2.4cqw .5cqw; font-size: 3.3cqw; max-width: 70cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 #talk span { display: block; border: .8cqw solid; border-radius: 2.4cqw; padding: 1.7cqw 2.4cqw; font-size: 4.7cqw; line-height: 1.17; text-align: center; overflow-wrap: anywhere; box-shadow: 0 .8cqw 0 #0004; }
@@ -123,12 +123,6 @@ body:has(#mic[aria-pressed=true]) #chatbar { padding-right: 64px; }
 #scene span i { font-size: 2.7cqw; font-style: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #scene span b { font-size: 5.4cqw; line-height: 1; }
 #scene.good { background: #14803af5; } #scene.bad { background: #7a1fa2f5; }
-/* La phrase de la règle « être poli »… reste sous le panneau ; sinon la commande du panneau suffit */
-#stage.scene #cta { display: none; }
-#stage.scene.ruled #cta { display: block; top: calc(9.6cqh + 55cqw); }
-#stage.scene #shout { top: calc(9.6cqh + 57cqw); }
-#stage.scene #streak { top: 52cqh; }
-#stage.scene #fid { top: calc(9.6cqh + 64cqw); } /* classement ajouté par le pont */
 
 /* Titre et miniature proposés */
 #pitch { display: grid; gap: 10px; }
@@ -142,3 +136,39 @@ body:has(#mic[aria-pressed=true]) #chatbar { padding-right: 64px; }
 #regie .on { background: #14803a; } #regie .soon { background: #a55a00; } #regie .stop { background: #b3261e; }
 #regie button:disabled { opacity: .45; }
 #regie button:focus-visible, #regie-b:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+
+/* Écran épuré : titre, consigne, compteurs, contrôle en cours, prochains, une bannière à la fois.
+   Masqué sans toucher au jeu ; #abo, #regle et #fid sont ajoutés par le pont. */
+#stage :is(#santa, #streak, #shout, #labels, #abo, #regle, #fid) { display: none !important; }
+#names { visibility: hidden; }
+#stage h1#title { display: block !important; left: 50%; right: auto; translate: -50%; padding: 1.3cqw 4cqw; }
+/* Bannière unique, sous la consigne : surprise, sinon résultat, sinon abonné, sinon scénario */
+#stage :is(#event, #win, #scene, #alerte) { top: calc(9.6cqh + 50cqw); }
+#stage #event { font-size: 6cqw; padding: 1.6cqw var(--side); rotate: -2deg; scale: 1; }
+#stage #win b { font-size: min(var(--size, 9cqw), 9cqw); }
+#stage #win small { font-size: 5cqw; }
+#win i { display: none; }
+#stage:has(#event:not([hidden])) :is(#win, #scene, #alerte),
+#stage:has(#win:not([hidden])) :is(#scene, #alerte),
+#stage:has(#alerte:not([hidden])) #scene { visibility: hidden; }
+/* Le pseudo et la raison sont sur le laissez-passer : seule la réplique du douanier reste en bulle */
+#talk.driver { display: none; }
+#talk span, #talk.long span { font-size: 3.6cqw; }
+#card dt { display: none; }
+#card-name { font-size: 5.6cqw; }
+#card-text { font-size: 3.5cqw; -webkit-line-clamp: 3; }
+/* Le verdict remplace l'en-tête du laissez-passer, en pleine largeur : il ne couvre aucun texte */
+#card #ink:not([hidden]) { position: static; display: block; flex: none; rotate: none; border: 0; border-radius: 0; padding: .4cqw; text-align: center; font-size: 10cqw; line-height: 1.15; color: #fff; }
+#card #ink.accept { background: #1f9d4d; } #card #ink.refuse { background: #d1232f; } #card #ink.jail { background: #1d2125; }
+#card:has(#ink:not([hidden])) header { display: none; }
+#nexts span { min-width: 0; max-width: 24cqw; }
+/* En bannière, le panneau du scénario (barres de vote comprises) reste compact pour laisser voir la scène */
+#stage #scene { padding: .5cqw 1.6cqw .8cqw; }
+#stage #scene small { font-size: 2.8cqw; }
+#stage #scene > b { margin: .2cqw 0; font-size: 3.6cqw; }
+#stage #scene > p { font-size: 2.5cqw; }
+#stage #scene > strong { margin-top: .4cqw; padding: .4cqw; font-size: 3.5cqw; }
+#stage #scene > div { margin: .4cqw 0; }
+#stage #scene span { padding: .3cqw .8cqw; }
+#stage #scene span i { font-size: 2.4cqw; -webkit-line-clamp: 1; }
+#stage #scene span b { font-size: 3.8cqw; }

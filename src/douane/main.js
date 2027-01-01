@@ -54,6 +54,8 @@ let nextSurprise = null;
 let goal = null; // { stat, target, text } tant qu'il n'est pas atteint
 let scene = null; // scénario du live
 let told = null; // son dernier résultat, affiché quelques secondes
+let bannerKey = '';
+let bannerUntil = 0;
 let order = null; // surprise demandée par la régie
 let lastEvent = null;
 let endIn = Infinity; // secondes avant l'écran de fin
@@ -69,11 +71,8 @@ function refresh() {
   bump('n-refuse', game.stats.refuse);
   bump('n-jail', game.stats.jail);
   bump('n-wait', game.waiting.length);
-  const [a, b] = $('nexts').querySelectorAll('span');
   $('nexts').hidden = !game.waiting.length;
-  setText(a, game.waiting[0]?.name || '');
-  setText(b, game.waiting[1]?.name || '');
-  setText($('nexts').querySelector('b'), game.waiting.length > 2 ? `+${game.waiting.length - 2}` : '');
+  $('nexts').querySelectorAll('span').forEach((el, i) => setText(el, game.waiting[i]?.name || ''));
   $('streak').hidden = game.streak < 2;
   setText($('streak'), `🔥 SÉRIE ×${game.streak}`);
 }
@@ -806,8 +805,10 @@ const held = () => !!game.anime || $('stage').classList.contains('emission');
 function tickScene(dt) {
   game.scene = held() ? null : scene;
   $('stage').classList.toggle('scene', !!game.scene);
-  $('scene').hidden = !game.scene;
-  if (!game.scene) return;
+  if (!game.scene) {
+    $('scene').hidden = true;
+    return;
+  }
   if (mode !== 'open' && !sweeping) scene.tick(dt, game);
   for (const n of scene.news.splice(0)) {
     told = { ...n, until: time + 7 };
@@ -824,6 +825,13 @@ function tickScene(dt) {
   setText(rule, (told ? told.title : v.rule).replace(/ ([:!?])/g, '\u00a0$1')); // le « : » ne part pas seul à la ligne
   setText(note, told ? told.text : v.late ? 'PERSONNE N’A VOTÉ : LE JEU T’ATTEND' : v.note || '');
   setText(command, v.command);
+  // Bannière passagère : quelques secondes à chaque nouvelle commande ou nouveau résultat
+  const banner = `${scene.title}|${v.command}|${told?.title || ''}`;
+  if (banner !== bannerKey) {
+    bannerKey = banner;
+    bannerUntil = time + 7;
+  }
+  box.hidden = time > bannerUntil;
   const list = told ? [] : v.bars || [];
   const key = JSON.stringify(list);
   if (bars.dataset.key === key) return;
@@ -889,8 +897,8 @@ function applyEpisode(next) {
   ep = { ...next, events: inSeason(next.events) };
   const changed = (k) => String(old[k]) !== String(ep[k]);
   headline($('title'), ep.title.trim().toUpperCase() || 'PASSE LA DOUANE', 6.6);
-  const ask = ep.cta.trim().toUpperCase() || RULES[ep.rule]?.cta;
-  headline($('cta'), ask || '', 3.7);
+  const ask = ep.cta.trim().toUpperCase(); // sinon la consigne fixe
+  headline($('cta'), ask, 6.4);
   if (!ask) $('cta').innerHTML = ASK;
   $('stage').style.setProperty('--navy', `#${BOOTHS[ep.booth][1].toString(16).padStart(6, '0')}`);
   $('view').className = ep.image;
